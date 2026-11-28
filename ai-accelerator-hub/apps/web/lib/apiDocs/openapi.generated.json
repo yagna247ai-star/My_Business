@@ -102,6 +102,9 @@
    "name": "projects"
   },
   {
+   "name": "proof-page"
+  },
+  {
    "name": "quests"
   },
   {
@@ -8136,6 +8139,125 @@
        "schema": {
         "type": "object",
         "description": "JSON body (see the route source)."
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/proof-page": {
+   "get": {
+    "tags": [
+     "proof-page"
+    ],
+    "operationId": "get_v1_proof_page",
+    "summary": "GET proof-page",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/proof-page/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "proof-page-save",
+     "max": 30,
+     "windowMs": 3600000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "proof-page"
+    ],
+    "operationId": "put_v1_proof_page",
+    "summary": "PUT proof-page",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/proof-page/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "proof-page-save",
+     "max": 30,
+     "windowMs": 3600000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "published": {
+          "type": "boolean"
+         },
+         "searchable": {
+          "type": "boolean"
+         },
+         "understandPublic": {
+          "type": "boolean"
+         },
+         "handle": {
+          "type": "string",
+          "maxLength": 30
+         },
+         "headline": {
+          "type": "string",
+          "maxLength": 220
+         },
+         "linkedinUrl": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "devUrl": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "kaggleUrl": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "blogUrl": {
+          "type": "string",
+          "maxLength": 300
+         }
+        }
        }
       }
      }
