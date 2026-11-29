@@ -11,6 +11,7 @@ import { audit, notify, notifyMany } from '@/lib/server/audit';
 import { awardXp } from './xp';
 import { evaluateBadges } from './badges';
 import { parseCfg } from './journey';
+import { postWin } from './milestone';
 
 export type Dim = { key: string; name: string; weight: number; l1?: string; l3?: string; l5?: string };
 export async function rubricFor(code: string) {
@@ -78,7 +79,7 @@ export async function decide(ctx: Ctx, id: string, scores: Record<string, number
   const a6 = level.activities.find(a => a.idx === 6)!;
   const split = parseCfg(a6.config).xpSplit || { base: a6.xpReward, bossBonus: 0 };
 
-  return prisma.$transaction(async tx => {
+  const result = await prisma.$transaction(async tx => {
     const fresh = await tx.submission.findUniqueOrThrow({ where: { id } });
     if (fresh.state !== 'pending') throw conflict('This submission has already been decided.'); // guards double-clicks and races
     const review = await tx.review.create({ data: { submissionId: id, reviewerId: ctx.userId, rubricId: (await tx.rubric.findUnique({ where: { code: d.rubric.code } }))?.id, verdict, rubricScores: JSON.stringify(scores), weightedAvg: avg, feedbackMd: feedback.trim() || null } });
@@ -118,6 +119,9 @@ export async function decide(ctx: Ctx, id: string, scores: Record<string, number
     await notify(tx, ctx.tenantId, s.userId, 'review_decided', { title: `${level.title} approved — ${avg.toFixed(2)} / 5`, body: `+${base.amount + bonus.amount} XP${next ? ` · ${next.title} is unlocked` : ''}${feedback ? ` · “${feedback.trim().slice(0, 100)}”` : ''}`, href: `/levels/${level.code}?a=6`, tone: 'ok' });
     return { reviewId: review.id, avg, verdict, xp: base.amount + bonus.amount, unlocked: next?.code || null, badges };
   });
+  // The feed win and the congratulation are best effort: they never block or undo the approval.
+  if (result.verdict === 'approved') await postWin({ tenantId: ctx.tenantId, userId: s.userId, levelId: level.id, avg: result.avg }).catch(() => undefined);
+  return result;
 }
 
 /* Appeals (§12): the learner can ask for a second human review. */

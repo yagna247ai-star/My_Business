@@ -96,7 +96,11 @@ export async function listFeed(ctx: Ctx, take = 20, cursor?: string, opts: { tab
     staffAuthors(ctx.tenantId, all.map(p => p.authorId)),
   ]);
   const lead = canLead(ctx); const mod = hasPerm(ctx, 'community:moderate');
+  // A learner's own win links to its share card (docs/MILESTONE_FEED_SPEC.md): find the level behind it.
+  const mine = all.filter(p => p.kind === 'win' && p.authorId === ctx.userId && p.levelCode && p.journeyId);
+  const lv = mine.length ? await prisma.level.findMany({ where: { tenantId: ctx.tenantId, OR: mine.map(p => ({ journeyId: p.journeyId!, code: p.levelCode! })) }, select: { id: true, journeyId: true, code: true } }) : [];
   const items = all.map(p => ({
+    shareLevelId: p.kind === 'win' && p.authorId === ctx.userId ? (lv.find(l => l.journeyId === p.journeyId && l.code === p.levelCode)?.id ?? null) : null,
     id: p.id, kind: p.kind, body: p.body, levelCode: p.levelCode, day: p.day, linkUrl: p.linkUrl,
     author: p.author.name || 'Learner', authorStaff: staff.has(p.authorId), mine: p.authorId === ctx.userId, createdAt: p.createdAt, editedAt: p.editedAt,
     pinned: !!p.pinnedAt, focused: p.id === focus?.id, answered: !!p.acceptedCommentId, acceptedCommentId: p.acceptedCommentId,

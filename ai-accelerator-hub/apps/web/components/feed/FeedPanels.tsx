@@ -1,5 +1,6 @@
 'use client';
 /** Community feed (docs/FEED_ENGAGEMENT_SPEC.md): tabs, day prompt, share-your-win, Q&A with accepted answers, pins, edit/delete, in-page reports. */
+import Link from 'next/link';
 import { useState } from 'react';
 import { CheckCircle2, HelpCircle, Megaphone, Pin, Sparkles, Trophy } from 'lucide-react';
 import { api, ApiError } from '@/lib/client/api';
@@ -7,7 +8,7 @@ import { Tr } from '@/components/i18n/Tr';
 import { useT } from '@/components/i18n/I18nProvider';
 import { Tv } from '@/components/i18n/Tv';
 
-type Item = { id: string; kind: string; body: string; levelCode: string | null; day: number | null; linkUrl: string | null; author: string; authorStaff: boolean; mine: boolean; createdAt: string | Date; editedAt: string | Date | null; pinned: boolean; focused: boolean; answered: boolean; acceptedCommentId: string | null; comments: number; likes: number; celebrates: number; myReacts: string[]; canAccept: boolean; canPin: boolean; canEdit: boolean; canDelete: boolean };
+type Item = { shareLevelId?: string | null; id: string; kind: string; body: string; levelCode: string | null; day: number | null; linkUrl: string | null; author: string; authorStaff: boolean; mine: boolean; createdAt: string | Date; editedAt: string | Date | null; pinned: boolean; focused: boolean; answered: boolean; acceptedCommentId: string | null; comments: number; likes: number; celebrates: number; myReacts: string[]; canAccept: boolean; canPin: boolean; canEdit: boolean; canDelete: boolean };
 type Reply = { id: string; body: string; author: string; authorStaff: boolean; mine: boolean; accepted: boolean; editedAt: string | Date | null; canDelete: boolean };
 type Prompts = { prompt: { title: string; ask: string; levelCode: string; day: number } | null; win: { levelCode: string; text: string; title: string } | null; unanswered: number };
 type Engagement = { activePosters: number; posts: number; replies: number; questions: number; answeredPct: number | null; medianFirstReplyMin: number | null } | null;
@@ -84,6 +85,7 @@ export function FeedPanels({ initial, nextCursor, prompts, engagement, canLead, 
         <button type="button" className="btn btn-outline btn-sm" aria-pressed={p.myReacts.includes('like')} onClick={() => react(p, 'like')}>👍 {p.likes}</button>
         <button type="button" className="btn btn-outline btn-sm" aria-pressed={p.myReacts.includes('celebrate')} onClick={() => react(p, 'celebrate')}>🎉 {p.celebrates}</button>
         <button type="button" className="btn btn-outline btn-sm" aria-expanded={!!open[p.id]} onClick={() => { const o = !open[p.id]; setOpen(x => ({ ...x, [p.id]: o })); if (o && !replies[p.id]) void run(() => loadReplies(p.id)); }}>{p.kind === 'question' ? t('Answers') : t('Replies')} ({p.comments})</button>
+        {p.mine && p.kind === 'win' && p.shareLevelId && <Link className="btn btn-soft btn-sm" href={`/resources/${p.shareLevelId}#share`}><Tr>Share your win</Tr></Link>}
         {p.canEdit && <button type="button" className="btn btn-text btn-sm" onClick={() => setEditing({ id: p.id, text: p.body })}><Tr>Edit</Tr></button>}
         {p.canDelete && <button type="button" className="btn btn-text btn-sm" onClick={() => { if (confirmDelete(p.id)) void run(async () => { await api(`/api/v1/feed/${p.id}`, { method: 'DELETE' }); setItems(xs => xs.filter(x => x.id !== p.id)); }, 'Deleted.'); }}><Tr>Delete</Tr></button>}
         {p.canPin && <button type="button" className="btn btn-text btn-sm" onClick={() => run(async () => { await api(`/api/v1/feed/${p.id}/pin`, { body: { pinned: !p.pinned } }); patch(p.id, { pinned: !p.pinned }); }, p.pinned ? 'Unpinned.' : 'Pinned to the top.')}>{p.pinned ? t('Unpin') : t('Pin')}</button>}

@@ -120,6 +120,9 @@
    "name": "settings"
   },
   {
+   "name": "share"
+  },
+  {
    "name": "showcase"
   },
   {
@@ -10742,6 +10745,100 @@
         ]
        }
       }
+     }
+    }
+   }
+  },
+  "/api/v1/share/levels/{levelId}/image": {
+   "get": {
+    "tags": [
+     "share"
+    ],
+    "operationId": "get_v1_share_levels_levelId_image",
+    "summary": "GET share/levels/{levelId}/image",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/share/levels/[levelId]/image/route.tsx`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "share-image",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "levelId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   }
+  },
+  "/api/v1/share/levels/{levelId}": {
+   "get": {
+    "tags": [
+     "share"
+    ],
+    "operationId": "get_v1_share_levels_levelId",
+    "summary": "GET share/levels/{levelId}",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/share/levels/[levelId]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "share-card",
+     "max": 60,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "levelId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
      }
     }
    }

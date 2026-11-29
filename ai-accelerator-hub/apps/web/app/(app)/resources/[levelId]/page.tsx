@@ -5,6 +5,7 @@ import { listResources } from '@/lib/domain/resources';
 import { guarded } from '@/lib/server/page';
 import { Tr } from '@/components/i18n/Tr';
 import { PlanBox } from '@/components/resources/PlanBox';
+import { ShareCard } from '@/components/share/ShareCard';
 
 export const metadata = { title: 'Resources' };
 
@@ -40,6 +41,7 @@ async function LevelResources({ params }: { params: Promise<{ levelId: string }>
           <div className="small"><b style={{ color: '#1d4ed8' }}><Tr>Improve next time</Tr></b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{p.improve.length ? p.improve.map(i => <li key={i.action}>{i.action}<span className="muted"> · {i.how}</span></li>) : <li className="muted"><Tr>Keep going</Tr></li>}</ul></div>
         </div>
       </div>
+      {l.state === 'approved' && <div className="card card-pad"><ShareCard levelId={l.levelId} /></div>}
       <div className="card card-pad"><PlanBox levelId={l.levelId} actions={l.actions} suggestions={l.suggestions} /></div>
       <div className="card card-pad stack gap-8">
         <b><Tr>Activities</Tr></b>
