@@ -9,7 +9,6 @@ import Link from 'next/link';
 import { Bot, BookOpen, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, GitFork, MessageCircle, Paperclip, Send } from 'lucide-react';
 import { api, ApiError } from '@/lib/client/api';
 import { CoachChat } from '@/components/learn/CoachChat';
-import { SideToggle } from '@/components/learn/SideToggle';
 import { useT } from '@/components/i18n/I18nProvider';
 import { Tv } from '@/components/i18n/Tv';
 import type { DayRepo } from '@/lib/domain/dayResources';
@@ -40,7 +39,6 @@ export function DaySide({ code, day, dayTitle, coach, materials, feed: initialFe
   };
   return (
     <div className="stack gap-12 day-side">
-      <div className="row" style={{ justifyContent: 'flex-end' }}><SideToggle /></div>
       {coach && (
         <Fold id="dsCoach" gap={8} icon={<Bot size={16} aria-hidden="true" />} title={t('Ask the AI mentor')}>
           <p className="muted xs" style={{ margin: 0 }}>{t('It has read today’s lesson. It explains and gives hints, not the answers.')}</p>
