@@ -7,11 +7,14 @@
 export type ActivityState = 'locked' | 'pending' | 'in_progress' | 'completed' | 'skipped';
 export type ActivityFact = { idx: number; kind: string; title: string; state: ActivityState; data: Record<string, any>; cfg: Record<string, any>; minutesSpent: number | null };
 export type ReviewFact = { verdict: string; score: number | null; rubric: Record<string, number>; passThreshold: number; feedback: string; ai: boolean };
+export type PlanItem = { text: string; status: 'open' | 'done' | 'dropped' };
 export type LevelFacts = {
   learner: string; journey: string; levelIdx: number; levelTitle: string; levelState: string;
   activities: ActivityFact[]; attempts: number; review: ReviewFact | null;
   boss: { best: number; total: number; attempts: number } | null;
   minutesSpent: number | null; estMinutes: number; goal: string | null; previous: LevelFacts | null; generatedOn: string;
+  /** The learner's own "next time I will" actions for this level (docs/RESOURCES_MODULE_SPEC.md P1b). */
+  plan?: PlanItem[];
 };
 export type Status = 'solid' | 'done' | 'revisit' | 'todo' | 'skipped';
 export type Missed = { text: string; why: string };
@@ -20,7 +23,7 @@ export type Pack = {
   title: string; subtitle: string; learner: string; generatedOn: string; goalLabel: string | null;
   ring: { done: number; total: number }; strip: { idx: number; label: string; status: Status }[];
   learned: string[]; missed: Missed[]; improve: Action[]; noGaps: boolean;
-  lastTime: { text: string; status: 'improved' | 'still' | 'new' }[]; scenario: string; check: { q: string; a: string }[];
+  lastTime: { text: string; status: 'improved' | 'still' | 'new' }[]; plan: PlanItem[]; scenario: string; check: { q: string; a: string }[];
   minutes: { spent: number | null; est: number };
 };
 export type ActivityPack = { title: string; levelTitle: string; learner: string; generatedOn: string; goalLabel: string | null; status: Status; did: string; learned: string[]; missed: Missed[]; improve: Action[]; time: string };
@@ -165,11 +168,14 @@ export function buildLevelPack(f: LevelFacts): Pack {
     goalLabel: f.goal ? GOAL_LABEL[f.goal] ?? null : null, ring: { done, total },
     strip: as.map(({ a, r }) => ({ idx: a.idx, label: labelOf(a), status: r.status })),
     learned: learned.map(l => cap(l)), missed: missed.map(m => ({ text: cap(m.text), why: cap(m.why) })), improve: improve.map(i => ({ action: cap(i.action), how: cap(i.how) })), noGaps,
-    lastTime: f.previous ? lastTime(f.previous, f) : [], scenario: cap(scenario), check, minutes: { spent: f.minutesSpent, est: f.estMinutes },
+    lastTime: f.previous ? lastTime(f.previous, f) : [], plan: planOf(f.plan), scenario: cap(scenario), check, minutes: { spent: f.minutesSpent, est: f.estMinutes },
   };
 }
 
-/** The previous level's open items, compared with this level by the same measure. */
+/** The learner's own actions: open ones first, dropped ones hidden, at most five, short. */
+const planOf = (plan: PlanItem[] | undefined): PlanItem[] => [...(plan ?? []).filter(a => a.status === 'open'), ...(plan ?? []).filter(a => a.status === 'done')].slice(0, 5).map(a => ({ text: cap(a.text), status: a.status }));
+
+/** The previous level's open items, compared with this level by the same measure. What the learner planned comes first. */
 function lastTime(prev: LevelFacts, now: LevelFacts): Pack['lastTime'] {
   const out: Pack['lastTime'] = [];
   const pr = prev.review, nr = now.review;
@@ -182,7 +188,10 @@ function lastTime(prev: LevelFacts, now: LevelFacts): Pack['lastTime'] {
   const learn = (l: LevelFacts) => l.activities.find(a => a.kind === 'learn' && a.state === 'completed' && Number.isFinite(Number(a.data.score)));
   const pl = learn(prev), nl = learn(now);
   if (pl && Number(pl.data.score) < 85) out.push(nl ? { text: `Quiz: ${pl.data.score}% → ${nl.data.score}%`, status: Number(nl.data.score) > Number(pl.data.score) ? 'improved' : 'still' } : { text: `Quiz was ${pl.data.score}%`, status: 'new' });
-  return out.sort((a, b) => (a.status === 'still' ? 0 : a.status === 'new' ? 1 : 2) - (b.status === 'still' ? 0 : b.status === 'new' ? 1 : 2)).slice(0, 3);
+  const rank = (x: { status: string }) => (x.status === 'still' ? 0 : x.status === 'new' ? 1 : 2);
+  const planned = [...(prev.plan ?? []).filter(a => a.status === 'open'), ...(prev.plan ?? []).filter(a => a.status === 'done')]
+    .map(a => ({ text: cap(`You planned: ${a.text}`), status: (a.status === 'done' ? 'improved' : 'still') as 'improved' | 'still' }));
+  return [...planned, ...out.sort((a, b) => rank(a) - rank(b))].slice(0, 3);
 }
 
 export function buildActivityPack(f: LevelFacts, idx: number): ActivityPack | null {

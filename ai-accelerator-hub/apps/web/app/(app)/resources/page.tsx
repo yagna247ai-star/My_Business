@@ -2,6 +2,7 @@ import { requireCtx } from '@/lib/server/context';
 import { listResources } from '@/lib/domain/resources';
 import { guarded } from '@/lib/server/page';
 import { Tr } from '@/components/i18n/Tr';
+import { PlanBox } from '@/components/resources/PlanBox';
 
 export const metadata = { title: 'Resources' };
 
@@ -37,6 +38,7 @@ async function Resources() {
                     <div className="small"><b style={{ color: '#92400e' }}><Tr>I missed</Tr></b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{l.pack.missed.length ? l.pack.missed.map(m => <li key={m.text}>{m.text}<span className="muted"> · {m.why}</span></li>) : <li className="muted">{l.pack.noGaps ? <Tr>No gaps. Nice work.</Tr> : <Tr>Nothing missed so far</Tr>}</li>}</ul></div>
                     <div className="small"><b style={{ color: '#1d4ed8' }}><Tr>Improve next time</Tr></b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{l.pack.improve.length ? l.pack.improve.map(i => <li key={i.action}>{i.action}<span className="muted"> · {i.how}</span></li>) : <li className="muted"><Tr>Keep going</Tr></li>}</ul></div>
                   </div>
+                  <PlanBox levelId={l.levelId} actions={l.actions} suggestions={l.suggestions} />
                   <ul className="stack gap-8" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
                     {l.activities.map(a => (
                       <li key={a.idx} className="row gap-8 wrap small" style={{ alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid var(--line, #e5e7eb)', paddingTop: 8 }}>

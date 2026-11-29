@@ -86,6 +86,7 @@ model User {
 
   emails            UserEmail[]
   publicProfile     PublicProfile?
+  improvementActions ImprovementAction[]
   memberships       Membership[]
   passwordResets    PasswordResetToken[]
   githubAccount     GithubAccount?
@@ -177,6 +178,24 @@ model PublicProfile {
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("public_profiles")
+}
+
+/// docs/RESOURCES_MODULE_SPEC.md P1b: a learner's own "next time I will" action for a level. Private to the learner.
+model ImprovementAction {
+  id        String    @id @default(cuid())
+  tenantId  String
+  userId    String
+  levelId   String
+  text      String
+  source    String    @default("learner") // learner | suggested (adopted from a Recall Card)
+  status    String    @default("open") // open | done | dropped
+  createdAt DateTime  @default(now())
+  doneAt    DateTime?
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, levelId])
+  @@map("improvement_actions")
 }
 
 model Role {

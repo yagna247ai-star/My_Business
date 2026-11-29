@@ -140,6 +140,32 @@ describe('exact mistakes (P1)', () => {
   });
 });
 
+describe('my plan for next time (P1b)', () => {
+  it('AC-15: the learner\'s own actions show on the card, open first, at most five', () => {
+    const f = facts({ plan: [{ text: 'Write one headline per slide', status: 'done' }, { text: 'Ask a mentor to check slide 2', status: 'open' }, { text: 'Skip it', status: 'dropped' }, { text: 'Practise the pitch aloud twice', status: 'open' }] });
+    const p = buildLevelPack(f);
+    expect(p.plan.map(a => a.text)).toEqual(['Ask a mentor to check slide 2', 'Practise the pitch aloud twice', 'Write one headline per slide']); // open first, dropped hidden
+    expect(buildLevelPack(facts({ plan: Array.from({ length: 9 }, (_, i) => ({ text: `Action ${i}`, status: 'open' as const })) })).plan).toHaveLength(5);
+    expect(buildLevelPack(facts()).plan).toEqual([]);
+  });
+
+  it('AC-15: last time to this time includes what the learner planned, done or still open', () => {
+    const prev = facts({ levelIdx: 0, plan: [{ text: 'Write one headline per slide', status: 'done' }, { text: 'Ask a mentor to check slide 2', status: 'open' }, { text: 'Dropped idea', status: 'dropped' }] });
+    const lt = buildLevelPack(facts({ previous: prev })).lastTime;
+    expect(lt.find(l => /headline per slide/.test(l.text))?.status).toBe('improved');
+    expect(lt.find(l => /mentor to check/.test(l.text))?.status).toBe('still');
+    expect(lt.some(l => /Dropped idea/.test(l.text))).toBe(false);
+    expect(lt[0].text).toMatch(/You planned/); // still-open items come first
+    expect(lt.length).toBeLessThanOrEqual(3);
+    for (const l of lt) expect(l.text.length).toBeLessThanOrEqual(90);
+  });
+
+  it('AC-15: long or odd action text is kept short on the card', () => {
+    const p = buildLevelPack(facts({ plan: [{ text: 'x'.repeat(300), status: 'open' }] }));
+    expect(p.plan[0].text.length).toBeLessThanOrEqual(90);
+  });
+});
+
 describe('activity recall card', () => {
   it('AC-4: one activity: what I did, learned, missed, improve, and time against the estimate', () => {
     const a = buildActivityPack(facts(), 2)!;
@@ -177,6 +203,11 @@ describe('recall card PDFs', () => {
     const { pages, text } = await pdfText(await renderActivityPdf(buildActivityPack(facts(), 2)!, buildLevelPack(facts())));
     expect(pages).toBe(1);
     for (const w of ['I LEARNED', 'I MISSED', 'IMPROVE NEXT TIME', 'Learn']) expect(text).toContain(w);
+  });
+
+  it('AC-15: the PDF lists the learner\'s own plan', async () => {
+    const { text } = await pdfText(await renderLevelPdf(buildLevelPack(facts({ plan: [{ text: 'Ask a mentor to check slide 2', status: 'open' }, { text: 'Write one headline per slide', status: 'done' }] }))));
+    expect(text).toContain('MY PLAN'); expect(text).toContain('Ask a mentor to check slide 2'); expect(text).toContain('Write one headline per slide');
   });
 
   it('a level with no gaps and one not yet started still render', async () => {

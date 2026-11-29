@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { register } from '@/lib/domain/account';
-import { listResources, levelPdf } from '@/lib/domain/resources';
+import { listResources, levelPdf, addAction, setActionStatus } from '@/lib/domain/resources';
 
 const PW = 'Resource-pass-12345';
 let learner: Ctx, staff: Ctx;
@@ -56,5 +56,30 @@ describe('Resources P0', () => {
     await listResources(learner);
     expect(await prisma.progress.count({ where: { userId: learner.userId } })).toBe(before);
     expect(await prisma.xpLedger.count({ where: { userId: learner.userId } })).toBe(xp);
+  });
+});
+
+describe('my plan for next time (P1b)', () => {
+  it('AC-15: a learner adds, ticks, drops and re-opens their own actions; the card and the list show them', async () => {
+    const level = (await listResources(learner))[0].levels[0];
+    const a = await addAction(learner, { levelId: level.levelId, text: 'Write one headline per slide', source: 'learner' });
+    expect(a.existing).toBe(false);
+    expect((await addAction(learner, { levelId: level.levelId, text: 'write one headline per slide', source: 'learner' })).existing).toBe(true); // no duplicate
+    await setActionStatus(learner, a.id, 'done');
+    const after = (await listResources(learner))[0].levels[0];
+    expect(after.actions.find(x => x.id === a.id)?.status).toBe('done');
+    expect(after.pack!.plan.map(p => p.text)).toContain('Write one headline per slide');
+    await setActionStatus(learner, a.id, 'dropped');
+    expect((await listResources(learner))[0].levels[0].actions.find(x => x.id === a.id)).toBeUndefined();
+  });
+
+  it('AC-15: another person cannot change it, personal numbers are refused, and there is a limit', async () => {
+    const level = (await listResources(learner))[0].levels[0];
+    const a = await addAction(learner, { levelId: level.levelId, text: 'Ask a mentor to check slide 2', source: 'suggested' });
+    await expect(setActionStatus(staff, a.id, 'done')).rejects.toThrow(/not yours/);
+    await expect(addAction(learner, { levelId: level.levelId, text: 'Call me on 9876543210 tomorrow', source: 'learner' })).rejects.toThrow(/personal|phone/i);
+    await expect(addAction(staff, { levelId: level.levelId, text: 'Not my level at all', source: 'learner' })).rejects.toThrow(/not part of your journeys/);
+    for (let i = 0; i < 19; i++) await addAction(learner, { levelId: level.levelId, text: `Extra action number ${i} to practise`, source: 'learner' });
+    await expect(addAction(learner, { levelId: level.levelId, text: 'One more action over the limit', source: 'learner' })).rejects.toThrow(/20 open actions/);
   });
 });

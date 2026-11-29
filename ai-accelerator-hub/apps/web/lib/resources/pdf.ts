@@ -3,7 +3,7 @@
  * (rings, nodes, icons) and real text. Built-in Helvetica in P0, so text is Latin only; anything else is made safe.
  */
 import PDFDocument from 'pdfkit';
-import type { ActivityPack, Pack, Status } from './packCore';
+import type { ActivityPack, Pack, PlanItem, Status } from './packCore';
 
 const C = { ink: '#111827', grey: '#6b7280', line: '#e5e7eb', brand: '#1e3a8a', green: '#16a34a', greenL: '#dcfce7', amber: '#d97706', amberL: '#fef3c7', blue: '#2563eb', blueL: '#dbeafe', white: '#ffffff', soft: '#f3f4f6' };
 const STATUS: Record<Status, { fill: string; label: string }> = { solid: { fill: C.green, label: 'solid' }, done: { fill: '#65a30d', label: 'done' }, revisit: { fill: C.amber, label: 'revisit' }, todo: { fill: '#9ca3af', label: 'to do' }, skipped: { fill: '#d1d5db', label: 'skipped' } };
@@ -94,12 +94,22 @@ const panels = (d: Doc, y: number, learned: string[], missed: { text: string; wh
   panel(d, M + 2 * (w + gap), y, w, h, 'IMPROVE NEXT TIME', 'arrow', C.blue, C.blueL, I, 'Keep going. Start the next activity.');
   return h;
 };
-/** Ruled lines for the learner's own words: the plan is theirs. */
-const planBox = (d: Doc, y: number): number => {
-  d.fillColor(C.grey).font('Helvetica-Bold').fontSize(8.5).text('MY OWN PLAN FOR NEXT TIME (write it here)', M, y, { lineBreak: false });
+const planHeight = (plan: PlanItem[]) => 16 + plan.length * 18 + Math.max(1, 3 - plan.length) * 22 + 8;
+/** The learner's own plan: their actions with a box to tick, then ruled lines for more. The plan is theirs. */
+const planBox = (d: Doc, y: number, plan: PlanItem[]): number => {
+  d.fillColor(C.grey).font('Helvetica-Bold').fontSize(8.5).text('MY PLAN FOR NEXT TIME', M, y, { lineBreak: false });
+  let cy = y + 16;
+  for (const a of plan) {
+    d.lineWidth(1).strokeColor(C.grey).roundedRect(M, cy, 11, 11, 2).stroke();
+    if (a.status === 'done') d.lineWidth(2).strokeColor(C.green).moveTo(M + 2.5, cy + 6).lineTo(M + 5, cy + 9).lineTo(M + 9.5, cy + 2.5).stroke();
+    d.fillColor(a.status === 'done' ? C.grey : C.ink).font('Helvetica').fontSize(10).text(safe(a.text), M + 20, cy + 1, { width: W - 2 * M - 22, lineBreak: false });
+    cy += 18;
+  }
   d.lineWidth(0.6).strokeColor(C.line);
-  for (let i = 1; i <= 3; i++) d.moveTo(M, y + 14 + i * 22).lineTo(W - M, y + 14 + i * 22).stroke();
-  return 14 + 3 * 22 + 8;
+  const blanks = Math.max(1, 3 - plan.length);
+  for (let i = 1; i <= blanks; i++) d.moveTo(M, cy + i * 22).lineTo(W - M, cy + i * 22).stroke();
+  if (blanks) d.fillColor(C.grey).font('Helvetica-Oblique').fontSize(8).text('Write more here', M, cy + 8, { lineBreak: false });
+  return planHeight(plan);
 };
 
 export function renderLevelPdf(p: Pack): Promise<Uint8Array> {
@@ -119,7 +129,7 @@ export function renderLevelPdf(p: Pack): Promise<Uint8Array> {
     d.fillColor(C.ink).font('Helvetica').fontSize(11).text(safe(p.scenario), M + 12, y + 23, { width: W - 2 * M - 24 });
     y += 62;
     if (p.minutes.spent != null) { d.fillColor(C.grey).font('Helvetica').fontSize(8.5).text(safe(`Time: about ${p.minutes.spent} min of ${p.minutes.est} planned`), M, y, { lineBreak: false }); y += 20; }
-    if (y + 100 < 800) planBox(d, y + 6);
+    if (y + 6 + planHeight(p.plan) < 796) planBox(d, y + 6, p.plan);
     footer(d, p.generatedOn);
     if (p.check.length) {
       d.addPage();
@@ -146,7 +156,7 @@ export function renderActivityPdf(a: ActivityPack, level: Pack): Promise<Uint8Ar
     d.roundedRect(M, y, W - 2 * M, 54, 8).fill(C.soft);
     d.fillColor(C.grey).font('Helvetica-Bold').fontSize(8.5).text('WHERE YOU ARE IN THIS LEVEL', M + 12, y + 9, { lineBreak: false });
     d.fillColor(C.ink).font('Helvetica').fontSize(11).text(safe(level.scenario), M + 12, y + 23, { width: W - 2 * M - 24 });
-    if (y + 160 < 800) planBox(d, y + 72);
+    if (y + 72 + planHeight(level.plan) < 796) planBox(d, y + 72, level.plan);
     footer(d, a.generatedOn);
   });
 }

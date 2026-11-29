@@ -8422,6 +8422,147 @@
     }
    }
   },
+  "/api/v1/resources/actions/{id}": {
+   "patch": {
+    "tags": [
+     "resources"
+    ],
+    "operationId": "patch_v1_resources_actions_id",
+    "summary": "PATCH resources/actions/{id}",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/resources/actions/[id]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "resources-action-set",
+     "max": 60,
+     "windowMs": 3600000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "status": {
+          "type": "string",
+          "enum": [
+           "open",
+           "done",
+           "dropped"
+          ]
+         }
+        },
+        "required": [
+         "status"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/resources/actions": {
+   "post": {
+    "tags": [
+     "resources"
+    ],
+    "operationId": "post_v1_resources_actions",
+    "summary": "POST resources/actions",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/resources/actions/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "resources-action-add",
+     "max": 30,
+     "windowMs": 3600000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "levelId": {
+          "type": "string",
+          "maxLength": 40
+         },
+         "text": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 140
+         },
+         "source": {
+          "default": "learner",
+          "type": "string",
+          "enum": [
+           "learner",
+           "suggested"
+          ]
+         }
+        },
+        "required": [
+         "levelId",
+         "text"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/resources/levels/{levelId}/pdf": {
    "get": {
     "tags": [

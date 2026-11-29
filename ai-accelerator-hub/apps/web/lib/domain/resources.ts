@@ -2,28 +2,31 @@
  * Resources, P0 (docs/RESOURCES_MODULE_SPEC.md): reads what a learner did from the existing tables and turns it into Recall Cards.
  * Read-only: nothing here writes to a table that learning, grading or XP depend on. Every query is for the signed-in learner only.
  */
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { hasPerm } from '@/lib/server/context';
-import { forbidden, notFound } from '@/lib/server/errors';
+import { badRequest, forbidden, notFound } from '@/lib/server/errors';
 import { audit } from '@/lib/server/audit';
-import { buildActivityPack, buildLevelPack, type ActivityFact, type ActivityPack, type LevelFacts, type Pack } from '@/lib/resources/packCore';
+import { buildActivityPack, buildLevelPack, type ActivityFact, type ActivityPack, type LevelFacts, type Pack, type PlanItem } from '@/lib/resources/packCore';
 import { renderActivityPdf, renderLevelPdf } from '@/lib/resources/pdf';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const json = (raw: string | null | undefined): any => { try { return raw ? JSON.parse(raw) : {}; } catch { return {}; } };
 const today = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
-type EnrollmentLoad = { id: string; journeyTitle: string; levels: { id: string; code: string; idx: number; title: string }[]; facts: Map<string, LevelFacts> };
+type ActionRow = { id: string; levelId: string; text: string; status: string; source: string };
+type EnrollmentLoad = { id: string; journeyTitle: string; levels: { id: string; code: string; idx: number; title: string }[]; facts: Map<string, LevelFacts>; actions: ActionRow[] };
 
 async function loadEnrollment(ctx: Ctx, enrollmentId: string, journeyTitle: string, journeyId: string): Promise<EnrollmentLoad> {
-  const [levels, progress, profile] = await Promise.all([
+  const [levels, progress, profile, actions] = await Promise.all([
     prisma.level.findMany({ where: { journeyId, isPublished: true }, orderBy: { idx: 'asc' }, select: { id: true, code: true, idx: true, title: true, activities: { orderBy: { idx: 'asc' }, select: { idx: true, title: true, config: true } } } }),
     prisma.progress.findMany({
       where: { enrollmentId, userId: ctx.userId, tenantId: ctx.tenantId },
       include: { activityProgress: true, bossProgress: true, submissions: { orderBy: { submittedAt: 'desc' }, take: 1, include: { reviews: { orderBy: { reviewedAt: 'desc' }, take: 1, include: { rubric: { select: { passThreshold: true } } } } } } },
     }),
     prisma.learnerProfile.findFirst({ where: { tenantId: ctx.tenantId, userId: ctx.userId }, select: { answers: true } }),
+    prisma.improvementAction.findMany({ where: { tenantId: ctx.tenantId, userId: ctx.userId }, orderBy: { createdAt: 'asc' }, select: { id: true, levelId: true, text: true, status: true, source: true } }),
   ]);
   const goal: string | null = typeof json(profile?.answers).goal === 'string' ? json(profile?.answers).goal : null;
   const byLevel = new Map(progress.map(p => [p.levelId, p]));
@@ -46,11 +49,12 @@ async function loadEnrollment(ctx: Ctx, enrollmentId: string, journeyTitle: stri
       learner: ctx.name, journey: journeyTitle, levelIdx: lv.idx, levelTitle: lv.title, levelState: pr.state, activities: acts, attempts: pr.attempts,
       review: rv ? { verdict: rv.verdict, score: rv.weightedAvg ?? null, rubric: Object.fromEntries(Object.entries(json(rv.rubricScores)).filter(([, v]) => typeof v === 'number')) as Record<string, number>, passThreshold: rv.rubric?.passThreshold ?? 3, feedback: rv.feedbackMd ?? '', ai: rv.isAiReview } : null,
       boss, minutesSpent: null, estMinutes: acts.reduce((n, a) => n + (Number(a.cfg.estMinutes) || 0), 0), goal, previous: null, generatedOn,
+      plan: actions.filter(a => a.levelId === lv.id).map(a => ({ text: a.text, status: a.status as PlanItem['status'] })),
     });
   }
   // The previous level in the same journey, for "last time to this time" (one step back, no further).
   for (const lv of levels) { const f = facts.get(lv.id); const prev = levels.find(l => l.idx === lv.idx - 1); const pf = prev ? facts.get(prev.id) : undefined; if (f && pf) f.previous = { ...pf, previous: null }; }
-  return { id: enrollmentId, journeyTitle, levels, facts };
+  return { id: enrollmentId, journeyTitle, levels, facts, actions };
 }
 
 async function myEnrollments(ctx: Ctx) {
@@ -58,7 +62,7 @@ async function myEnrollments(ctx: Ctx) {
   return prisma.enrollment.findMany({ where: { userId: ctx.userId, tenantId: ctx.tenantId, state: { in: ['active', 'completed'] } }, orderBy: { enrolledAt: 'asc' }, select: { id: true, journeyId: true, journey: { select: { title: true } } } });
 }
 
-export type ResourceLevel = { levelId: string; idx: number; title: string; state: string; pack: Pack | null; activities: (ActivityPack & { idx: number })[] };
+export type ResourceLevel = { levelId: string; idx: number; title: string; state: string; pack: Pack | null; activities: (ActivityPack & { idx: number })[]; actions: { id: string; text: string; status: string; source: string }[]; suggestions: { action: string; how: string }[] };
 export type ResourceJourney = { title: string; levels: ResourceLevel[] };
 
 /** Every level of the learner's journeys with its Recall Card summary and its six activities. Locked levels carry no card. */
@@ -70,8 +74,9 @@ export async function listResources(ctx: Ctx): Promise<ResourceJourney[]> {
       title: e.journey.title,
       levels: L.levels.map(lv => {
         const f = L.facts.get(lv.id);
-        if (!f || f.levelState === 'locked') return { levelId: lv.id, idx: lv.idx, title: lv.title, state: f?.levelState ?? 'locked', pack: null, activities: [] };
-        return { levelId: lv.id, idx: lv.idx, title: lv.title, state: f.levelState, pack: buildLevelPack(f), activities: f.activities.map(a => ({ ...buildActivityPack(f, a.idx)!, idx: a.idx })) };
+        if (!f || f.levelState === 'locked') return { levelId: lv.id, idx: lv.idx, title: lv.title, state: f?.levelState ?? 'locked', pack: null, activities: [], actions: [], suggestions: [] };
+        const pack = buildLevelPack(f); const mine = L.actions.filter(a => a.levelId === lv.id && a.status !== 'dropped'); const have = new Set(mine.map(a => a.text.toLowerCase()));
+        return { levelId: lv.id, idx: lv.idx, title: lv.title, state: f.levelState, pack, activities: f.activities.map(a => ({ ...buildActivityPack(f, a.idx)!, idx: a.idx })), actions: mine.map(a => ({ id: a.id, text: a.text, status: a.status, source: a.source })), suggestions: pack.improve.filter(i => !have.has(i.action.toLowerCase())) };
       }),
     });
   }
@@ -96,4 +101,33 @@ export async function levelPdf(ctx: Ctx, levelId: string, activityIdx?: number):
     return { bytes, filename };
   }
   throw notFound('That level is not part of your journeys.');
+}
+
+/* ───────── the learner's own plan (P1b) ───────── */
+const PII = [/\b[6-9]\d{9}\b/, /\b[\w.+-]+@[\w-]+\.[\w.]+\b/, /\b\d{4}\s?\d{4}\s?\d{4}\b/]; // Indian mobile, email, 12-digit ID-like numbers
+export const actionSchema = z.object({ levelId: z.string().max(40), text: z.string({ error: 'Write what you will do.' }).trim().min(6, 'Write at least a few words.').max(140, 'Keep it under 140 characters.'), source: z.enum(['learner', 'suggested']).default('learner') });
+export const actionStatusSchema = z.object({ status: z.enum(['open', 'done', 'dropped']) });
+const MAX_OPEN = 20;
+
+export async function addAction(ctx: Ctx, input: z.infer<typeof actionSchema>) {
+  if (!hasPerm(ctx, 'learn:self')) throw forbidden();
+  if (PII.some(re => re.test(input.text))) throw badRequest('Remove phone numbers, email addresses or ID numbers.', { text: 'Remove personal numbers.' });
+  const mine = await prisma.progress.findFirst({ where: { levelId: input.levelId, userId: ctx.userId, tenantId: ctx.tenantId }, select: { id: true } });
+  if (!mine) throw notFound('That level is not part of your journeys.');
+  const open = await prisma.improvementAction.findMany({ where: { userId: ctx.userId, tenantId: ctx.tenantId, levelId: input.levelId, status: 'open' }, select: { id: true, text: true } });
+  const same = open.find(a => a.text.toLowerCase() === input.text.toLowerCase());
+  if (same) return { id: same.id, existing: true as const };
+  if (open.length >= MAX_OPEN) throw badRequest(`You already have ${MAX_OPEN} open actions for this level. Finish or drop one first.`);
+  const row = await prisma.improvementAction.create({ data: { tenantId: ctx.tenantId, userId: ctx.userId, levelId: input.levelId, text: input.text, source: input.source } });
+  await audit(prisma, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'resources.action_added', resourceType: 'ImprovementAction', resourceId: row.id, after: { source: input.source } });
+  return { id: row.id, existing: false as const };
+}
+
+export async function setActionStatus(ctx: Ctx, id: string, status: 'open' | 'done' | 'dropped') {
+  if (!hasPerm(ctx, 'learn:self')) throw forbidden();
+  const row = await prisma.improvementAction.findFirst({ where: { id, userId: ctx.userId, tenantId: ctx.tenantId } });
+  if (!row) throw notFound('That action is not yours or no longer exists.');
+  await prisma.improvementAction.update({ where: { id }, data: { status, doneAt: status === 'done' ? new Date() : null } });
+  await audit(prisma, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: `resources.action_${status}`, resourceType: 'ImprovementAction', resourceId: id });
+  return { ok: true as const, status };
 }
