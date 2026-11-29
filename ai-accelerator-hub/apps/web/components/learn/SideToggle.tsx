@@ -5,15 +5,16 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useT } from '@/components/i18n/I18nProvider';
 
-export function SideToggle() {
+/** `layout` is the class of the grid that holds the lesson and the panel (the day page and the activity page each have one). */
+export function SideToggle({ layout = 'day-layout' }: { layout?: string }) {
   const t = useT();
   const [off, setOff] = useState(false);
   useEffect(() => { try { setOff(localStorage.getItem('daySide') === 'off'); } catch { /* storage blocked: stays open */ } }, []);
   useEffect(() => {
-    document.querySelector('.day-layout')?.setAttribute('data-side', off ? 'off' : 'on');
+    document.querySelector(`.${layout}`)?.setAttribute('data-side', off ? 'off' : 'on');
     const main = document.querySelector('main'); if (off) main?.setAttribute('data-wide', '1'); else main?.removeAttribute('data-wide'); // lift the page's own width cap too
     return () => { main?.removeAttribute('data-wide'); };
-  }, [off]);
+  }, [off, layout]);
   const flip = () => { const n = !off; setOff(n); try { localStorage.setItem('daySide', n ? 'off' : 'on'); } catch { /* ignore */ } };
   const label = off ? t('Show help panel') : t('Hide help panel');
   return (

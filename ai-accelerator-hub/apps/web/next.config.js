@@ -47,6 +47,11 @@ const apiDocsCsp = csp
   .replace("script-src 'self'", "script-src 'self' https://cdn.jsdelivr.net")
   .replace("style-src 'self'", "style-src 'self' https://cdn.jsdelivr.net");
 
+// Learner pages with Python steps run Pyodide (WebAssembly) in a worker, loaded from jsDelivr (docs/PYTHON_RUNNER_SPEC.md).
+const pythonCsp = `${csp
+  .replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net")
+  .replace("connect-src 'self'", "connect-src 'self' https://cdn.jsdelivr.net")}; worker-src 'self'`;
+
 const securityHeaders = [
   { key: 'Content-Security-Policy', value: csp },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
@@ -74,6 +79,9 @@ const nextConfig = {
       { source: '/:path*', headers: securityHeaders },
       // Later entries win for the same header key, so this replaces the CSP on /api-docs only.
       { source: '/api-docs', headers: [{ key: 'Content-Security-Policy', value: apiDocsCsp }] },
+      { source: '/levels/:path*', headers: [{ key: 'Content-Security-Policy', value: pythonCsp }] },
+      // A worker follows the policy of its own file, not of the page that starts it.
+      { source: '/py-worker.js', headers: [{ key: 'Content-Security-Policy', value: pythonCsp }, { key: 'Cache-Control', value: 'public, max-age=3600' }] },
       // Learner data must never sit in shared caches.
       { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
     ];

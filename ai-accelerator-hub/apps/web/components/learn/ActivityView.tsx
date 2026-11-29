@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Bot, CheckCircle2, ChevronDown, Clock, SkipForward, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { CoachChat } from '@/components/learn/CoachChat';
+import { SideToggle } from '@/components/learn/SideToggle';
 import { api, ApiError } from '@/lib/client/api';
 import { useT } from '@/components/i18n/I18nProvider';
 import { Tv } from '@/components/i18n/Tv';
@@ -46,7 +47,8 @@ export function ActivityView(p: P) {
   const status = a.state === 'completed' ? t('Done') : a.state === 'skipped' ? t('Skipped') : a.state === 'locked' ? t('Locked') : a.state === 'in_review' ? t('Submitted · in review') : a.state === 'needs_changes' ? t('Changes requested') : t('Open');
 
   return (
-    <div className="grid-12" style={{ alignItems: 'start' }}>
+    <div className="grid-12 act-layout" data-side="on" style={{ alignItems: 'start' }}>
+    {p.coach && <SideToggle layout="act-layout" />}
     <div className={`${p.coach ? 'span-8' : 'span-12'} stack gap-16`}>
       <section className="card card-pad stack gap-12" aria-labelledby="pageTitle">
         <Link className="link small" href={`/levels/${p.code}`}><ArrowLeft size={14} /> {t('Level {n}', { n: p.level.idx })}</Link>

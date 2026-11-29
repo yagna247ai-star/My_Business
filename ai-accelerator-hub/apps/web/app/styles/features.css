@@ -556,5 +556,7 @@ details.err-row[open] > summary{margin-bottom:6px}
 .day-layout[data-side="off"] .day-aside{display:none}
 .day-layout[data-side="off"] .day-main > *{max-width:none !important}
 main[data-wide="1"]{max-width:none !important}
+.act-layout[data-side="off"] > aside{display:none}
+.act-layout[data-side="off"] > div{grid-column:1 / -1 !important;max-width:none !important}
 @media (max-width:1180px){.day-side-tab{display:none}}
 @media (max-width:1180px){.day-layout{grid-template-columns:minmax(0,1fr)}.day-aside{position:static;max-height:none;overflow:visible;max-width:820px}}

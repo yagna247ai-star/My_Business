@@ -7,6 +7,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Check, CheckCircle2, ImageUp, Lightbulb, LifeBuoy, Lock, SkipForward } from 'lucide-react';
 import { Keys, TermBlock } from '@/components/learn/SetupGuide';
+import { PyRunner } from '@/components/learn/PyRunner';
+import { pythonOf } from '@/lib/learn/pyRunCore';
 import { api, ApiError } from '@/lib/client/api';
 import { useT } from '@/components/i18n/I18nProvider';
 import { Tv } from '@/components/i18n/Tv';
@@ -103,7 +105,8 @@ function StepBody({ code, day, i, step, state, isCurrent, onSaved, os }: { code:
         {step.do.filter(d => typeof d === 'string' || !d.os || d.os === os).map((d, k) => typeof d === 'string' ? <li key={k}><Tv v={d} /></li>
           : <li key={k}><Tv v={d.text} />{d.keys && <> <Keys keys={d.keys} /></>}{d.cmd && <TermBlock text={d.cmd} lang={d.lang} shell={d.lang === 'ps' ? 'ps' : 'sh'} />}</li>)}
       </ol></div>
-      {step.code && <TermBlock text={step.code.text} lang={step.code.lang} />}
+      {step.code && !(isCurrent && pythonOf(step)) && <TermBlock text={step.code.text} lang={step.code.lang} />}
+      {isCurrent && pythonOf(step) && <PyRunner step={step} code={pythonOf(step)!} onUseOutput={out => setText(out.trim())} />}
       {!!step.see?.length && <div><b className="small">{t('You should see')}</b><div className="stack gap-6" style={{ marginTop: 6 }}>{step.see.map((x, k) => <div key={k} className="small"><Tv v={x.text} />{x.sample && <TermBlock text={x.sample} output label={t('Example of a working result')} />}</div>)}</div></div>}
       {!!step.fix?.length && <details className="stuck-toggle"><summary className="small"><LifeBuoy size={14} aria-hidden="true" /> {t('Stuck? Common problems and fixes')}</summary><ul className="small" style={{ margin: '8px 0 0', paddingLeft: 18, display: 'grid', gap: 8 }}>{step.fix.map((f, k) => <li key={k}><b><Tv v={f.problem} />:</b> <Tv v={f.solution} />{f.cmd && <TermBlock text={f.cmd} lang={f.lang} />}</li>)}</ul></details>}
       {state?.s === 'done' && !isCurrent ? <p className="callout ok small" style={{ margin: 0 }}><CheckCircle2 size={15} /><span>{t('Done · +{xp} points', { xp: state.xp })}</span></p> : (
