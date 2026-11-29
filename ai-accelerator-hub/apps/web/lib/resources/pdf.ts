@@ -10,10 +10,18 @@ const STATUS: Record<Status, { fill: string; label: string }> = { solid: { fill:
 const W = 595.28, M = 36;
 
 /** Helvetica holds Latin text only. Arrows become words; anything else outside Latin-1 becomes "?" so a page never shows garbage. */
-const safe = (s: string) => s.replace(/→/g, ' to ').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7E -ÿ…]/g, '?');
+const safe = (s: string) => s.replace(/\s*→\s*/g, ' to ').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7E -ÿ…]/g, '?');
 const nameOk = (n: string) => (/^[\x20-\x7E -ÿ]+$/.test(n) ? n : 'Learner');
 
 type Doc = InstanceType<typeof PDFDocument>;
+/** Draws one line that always fits `width`: the font shrinks to `min`, then the text is shortened with "...". Uses the current font.
+ *  (pdfkit wraps a line that has a width even with lineBreak off, and the wrapped part prints over the next line.) */
+function line(d: Doc, text: string, x: number, y: number, width: number, size: number, min = size) {
+  let sz = size, t = text; d.fontSize(sz);
+  while (sz > min && d.widthOfString(t) > width) { sz -= 0.5; d.fontSize(sz); }
+  if (d.widthOfString(t) > width) { while (t.length > 1 && d.widthOfString(`${t}…`) > width) t = t.slice(0, -1); t = `${t.trimEnd()}…`; }
+  d.text(t, x, y, { lineBreak: false });
+}
 function make(title: string, build: (d: Doc) => void): Promise<Uint8Array> {
   const doc = new PDFDocument({ size: 'A4', margins: { top: M, left: M, right: M, bottom: 0 }, // content is placed by hand; a bottom margin would add stray pages
      info: { Title: safe(title), Author: 'AI Accelerator Hub', Creator: 'AI Accelerator Hub' } });
@@ -32,9 +40,10 @@ const chip = (d: Doc, text: string, right: number, y: number, fill: string, colo
 };
 function header(d: Doc, title: string, sub: string, who: string, date: string, goal: string | null) {
   d.rect(0, 0, W, 92).fill(C.brand);
-  d.fillColor(C.white).font('Helvetica-Bold').fontSize(20).text(safe(title), M, 20, { width: W - 2 * M - (goal ? 150 : 0), lineBreak: false });
-  d.font('Helvetica').fontSize(12).text(safe(sub), M, 46, { width: W - 2 * M - (goal ? 150 : 0), lineBreak: false });
-  d.fontSize(9).fillColor('#bfdbfe').text(safe(`${nameOk(who)}  ·  ${date}`), M, 68, { lineBreak: false });
+  const hw = W - 2 * M - (goal ? 150 : 0);
+  d.fillColor(C.white).font('Helvetica-Bold'); line(d, safe(title), M, 20, hw, 20, 14);
+  d.font('Helvetica'); line(d, safe(sub), M, 46, hw, 12, 10);
+  d.fillColor('#bfdbfe'); line(d, safe(`${nameOk(who)}  ·  ${date}`), M, 68, W - 2 * M, 9, 8);
   if (goal) chip(d, `Your goal: ${goal}`, W - M, 16, C.blueL, C.brand);
 }
 function ring(d: Doc, cx: number, cy: number, r: number, done: number, total: number) {
@@ -102,7 +111,7 @@ const planBox = (d: Doc, y: number, plan: PlanItem[]): number => {
   for (const a of plan) {
     d.lineWidth(1).strokeColor(C.grey).roundedRect(M, cy, 11, 11, 2).stroke();
     if (a.status === 'done') d.lineWidth(2).strokeColor(C.green).moveTo(M + 2.5, cy + 6).lineTo(M + 5, cy + 9).lineTo(M + 9.5, cy + 2.5).stroke();
-    d.fillColor(a.status === 'done' ? C.grey : C.ink).font('Helvetica').fontSize(10).text(safe(a.text), M + 20, cy + 1, { width: W - 2 * M - 22, lineBreak: false });
+    d.fillColor(a.status === 'done' ? C.grey : C.ink).font('Helvetica'); line(d, safe(a.text), M + 20, cy + 1, W - 2 * M - 22, 10, 8.5);
     cy += 18;
   }
   d.lineWidth(0.6).strokeColor(C.line);
@@ -117,7 +126,6 @@ const bar = (d: Doc, title: string, sub: string) => {
   d.fillColor(C.white).font('Helvetica-Bold').fontSize(18).text(safe(title), M, 18, { lineBreak: false });
   d.font('Helvetica').fontSize(10).fillColor('#bfdbfe').text(safe(sub), M, 44, { lineBreak: false });
 };
-const cut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`);
 
 /** One PDF per level: page 1 the Recall Card, page 2 every activity, page 3 the plan and the self-check. */
 export function renderLevelPdf(p: Pack, acts: ActivityPack[] = []): Promise<Uint8Array> {
@@ -130,7 +138,7 @@ export function renderLevelPdf(p: Pack, acts: ActivityPack[] = []): Promise<Uint
     if (p.lastTime.length) {
       d.fillColor(C.grey).font('Helvetica-Bold').fontSize(8.5).text('LAST TIME TO THIS TIME', M, y, { lineBreak: false }); y += 14;
       const col = { improved: C.green, still: C.amber, new: C.blue } as const; const lbl = { improved: 'better', still: 'still open', new: 'watch' } as const;
-      p.lastTime.forEach(l => { d.circle(M + 5, y + 5, 4).fill(col[l.status]); d.fillColor(C.ink).font('Helvetica').fontSize(9.5).text(safe(l.text), M + 16, y, { width: 330, lineBreak: false }); d.fillColor(col[l.status]).font('Helvetica-Bold').fontSize(8.5).text(lbl[l.status], M + 360, y + 1, { lineBreak: false }); y += 16; });
+      p.lastTime.forEach(l => { d.circle(M + 5, y + 5, 4).fill(col[l.status]); d.fillColor(C.ink).font('Helvetica'); line(d, safe(l.text), M + 16, y, 335, 9.5, 8); d.fillColor(col[l.status]).font('Helvetica-Bold').fontSize(8.5).text(lbl[l.status], M + 360, y + 1, { lineBreak: false }); y += 16; });
       y += 8;
     }
     d.roundedRect(M, y, W - 2 * M, 54, 8).fill(C.soft);
@@ -148,13 +156,13 @@ export function renderLevelPdf(p: Pack, acts: ActivityPack[] = []): Promise<Uint
         const top = 84 + i * rowH; const s = STATUS[a.status];
         d.roundedRect(M, top, W - 2 * M, rowH - 8, 8).fill(i % 2 ? C.white : C.soft);
         d.circle(M + 22, top + 24, 13).fill(s.fill); d.fillColor(C.white).font('Helvetica-Bold').fontSize(11).text(String(i + 1), M + 9, top + 18, { width: 26, align: 'center', lineBreak: false });
-        d.fillColor(C.ink).font('Helvetica-Bold').fontSize(11).text(safe(cut(a.title, 40)), M + 44, top + 9, { lineBreak: false });
+        d.fillColor(C.ink).font('Helvetica-Bold'); line(d, safe(a.title), M + 44, top + 9, W - 2 * M - 56, 11, 9);
         d.fillColor(s.fill).font('Helvetica-Bold').fontSize(8.5).text(s.label.toUpperCase(), M + 44, top + 24, { lineBreak: false });
         d.fillColor(C.grey).font('Helvetica').fontSize(8.5).text(safe(a.time), M + 100, top + 24, { lineBreak: false });
-        d.fillColor(C.ink).font('Helvetica').fontSize(9).text(safe(cut(a.did, 95)), M + 44, top + 40, { width: W - 2 * M - 56, lineBreak: false });
+        d.fillColor(C.ink).font('Helvetica'); line(d, safe(a.did), M + 44, top + 40, W - 2 * M - 56, 9, 8);
         const miss = a.missed[0]; const imp = a.improve[0]; let ly = top + 54;
-        if (miss) { d.fillColor(C.amber).font('Helvetica-Bold').fontSize(8.5).text('MISSED', M + 44, ly, { lineBreak: false }); d.fillColor(C.ink).font('Helvetica').text(safe(cut(miss.text, 80)), M + 90, ly, { lineBreak: false }); ly += 13; }
-        if (imp && ly + 12 < top + rowH - 6) { d.fillColor(C.blue).font('Helvetica-Bold').fontSize(8.5).text('NEXT', M + 44, ly, { lineBreak: false }); d.fillColor(C.ink).font('Helvetica').text(safe(cut(imp.action, 80)), M + 90, ly, { lineBreak: false }); }
+        if (miss) { d.fillColor(C.amber).font('Helvetica-Bold').fontSize(8.5).text('MISSED', M + 44, ly, { lineBreak: false }); d.fillColor(C.ink).font('Helvetica'); line(d, safe(miss.text), M + 90, ly, W - 2 * M - 102, 8.5, 7.5); ly += 13; }
+        if (imp && ly + 12 < top + rowH - 6) { d.fillColor(C.blue).font('Helvetica-Bold').fontSize(8.5).text('NEXT', M + 44, ly, { lineBreak: false }); d.fillColor(C.ink).font('Helvetica'); line(d, safe(imp.action), M + 90, ly, W - 2 * M - 102, 8.5, 7.5); }
       });
       footer(d, p.generatedOn);
     }

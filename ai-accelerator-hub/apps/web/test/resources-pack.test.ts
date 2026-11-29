@@ -187,6 +187,33 @@ async function pdfText(bytes: Uint8Array) {
   for (let n = 1; n <= doc.numPages; n++) { const tc = await (await doc.getPage(n)).getTextContent(); text += tc.items.map((i: { str: string }) => i.str).join(' ') + '\n'; }
   return { pages: doc.numPages as number, text };
 }
+/** Text lines that sit on top of each other: any two text items on one page whose baselines are within 8 points yet whose boxes overlap sideways. */
+async function collisions(bytes: Uint8Array) {
+  const spec = 'pdfjs-dist/legacy/build/pdf.mjs';
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const pdfjs: any = await import(spec);
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true }).promise;
+  const hits: string[] = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const items = ((await (await doc.getPage(n)).getTextContent()).items as { str: string; transform: number[]; width: number }[]).filter(i => i.str.trim());
+    for (let a = 0; a < items.length; a++) for (let b = a + 1; b < items.length; b++) {
+      const A = items[a], B = items[b]; const dy = Math.abs(A.transform[5] - B.transform[5]);
+      const overlapX = Math.min(A.transform[4] + A.width, B.transform[4] + B.width) - Math.max(A.transform[4], B.transform[4]);
+      if (dy > 0.5 && dy < 8 && overlapX > 2) hits.push(`p${n}: "${A.str.slice(0, 30)}" over "${B.str.slice(0, 30)}"`);
+    }
+  }
+  return hits;
+}
+/** The furthest right edge, and lowest line, of any text on any page (A4 is 595 x 842 points). */
+async function extent(bytes: Uint8Array) {
+  const spec = 'pdfjs-dist/legacy/build/pdf.mjs';
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const pdfjs: any = await import(spec);
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true }).promise;
+  let right = 0, top = 842;
+  for (let n = 1; n <= doc.numPages; n++) { const tc = await (await doc.getPage(n)).getTextContent(); for (const i of tc.items as { str: string; transform: number[]; width: number }[]) { if (!i.str.trim()) continue; right = Math.max(right, i.transform[4] + i.width); top = Math.min(top, i.transform[5]); } }
+  return { right, lowest: top, pages: doc.numPages as number };
+}
 
 const acts = (f: ReturnType<typeof facts>) => f.activities.map(x => buildActivityPack(f, x.idx)!);
 const render = (f: ReturnType<typeof facts>) => renderLevelPdf(buildLevelPack(f), acts(f));
@@ -220,5 +247,20 @@ describe('one PDF per level', () => {
     expect((await pdfText(await render(perfect()))).text).toMatch(/no gaps/i);
     const fresh = facts({ levelState: 'available', review: null, boss: null, attempts: 0 }); fresh.activities = fresh.activities.map(a => ({ ...a, state: 'pending', data: {} }));
     expect((await pdfText(await render(fresh))).pages).toBeLessThanOrEqual(3);
+  });
+
+  it('AC-17: very long English text never runs off the page edge or onto extra pages', async () => {
+    const long = 'Rewrite the opening slide so the key message is one clear headline that a busy manager can read in five seconds flat';
+    const f = facts({
+      learner: 'Roopa Manidi Venkata Subramanyam Raghavendra Rao', journey: 'Presentations that persuade busy managers every time',
+      levelTitle: 'Framing the Story for a Sceptical Executive Audience with Limited Time', plan: [{ text: long.slice(0, 140), status: 'open' }, { text: long.slice(0, 140), status: 'done' }, { text: long.slice(0, 140), status: 'open' }],
+      previous: facts({ levelIdx: 0, review: { verdict: 'approved', score: 60, rubric: { clarity: 2, correctness: 3 }, passThreshold: 3, feedback: `Your message is hard to find. ${long}.`, ai: false } }),
+    });
+    f.activities[3].title = 'Build: your first deck outline for a quarterly business review with several long sections';
+    const bytes = await render(f);
+    const e = await extent(bytes);
+    expect(e.right).toBeLessThanOrEqual(595.28 - 24);
+    expect(e.pages).toBeLessThanOrEqual(3);
+    expect(await collisions(bytes)).toEqual([]); // no line prints on top of another (a long title once did)
   });
 });
