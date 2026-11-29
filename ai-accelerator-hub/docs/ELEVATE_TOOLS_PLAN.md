@@ -59,9 +59,42 @@ A tool is one entry in a registry (`lib/tools/registry.ts`, proposed): id, title
 2. Should the web page tool also be offered to learners without any platform evidence yet? Default: yes, it is also the hook that brings people into the programme.
 3. Should Profile Doctor be usable by visitors who are not members (a free taster, no sign-in)? Default: not in version 1; it would need rate limits, abuse protection and a privacy notice.
 
+## 6. Getting LinkedIn information: every route checked (2026-11-29)
+
+The owner asked for alternatives to reading a LinkedIn page, including our own scraper or the Playwright MCP. **Decision: we do not scrape LinkedIn, with our own code, Playwright or a vendor, in production.**
+
+**Why not**
+- LinkedIn's User Agreement (section 8.2) bans scraping or copying profiles by crawlers, browser plugins and add-ons or other technology; LinkedIn's help page warns that users of such tools risk account restriction or shutdown. In *hiQ v. LinkedIn* the court found hiQ **breached the User Agreement** by scraping, even though scraping public pages is not a federal computer crime. (The exact current wording must be read on LinkedIn's own page; the sources here are secondary.)
+- LinkedIn enforces: it sued Proxycurl in January 2025 for fake accounts and scraping, Proxycurl shut down in July 2025, and LinkedIn sued ProAPIs in October 2025. Vendors that still sell scraped profiles carry the same risk, and a customer's data would pass through them.
+- It would use someone's logged-in LinkedIn account, which can be banned, and it would collect other people's personal data from a source that did not consent (DPDP).
+- It is fragile: LinkedIn shows a sign-in wall to most automated requests, and the page layout changes.
+- The Playwright MCP is fine for testing our own screens. It must not be pointed at LinkedIn.
+
+**Routes that are allowed**
+| # | Route | What we get | Effort | Notes |
+|---|---|---|---|---|
+| 1 | **Learner copies their own profile page** (open profile, select all, copy, paste) | Everything on the page | Works today | Needs a parser that ignores page noise ("Show all", "Connect", follower counts). This is the learner's own data. |
+| 2 | **Profile PDF** (More, Save to PDF) read in the browser | Name, headline, About, experience, education, skills | Medium | Needs `pdfjs-dist` (Mozilla) in the browser; no file is uploaded or stored. |
+| 3 | **Data export** ("Get a copy of your data": Profile, Positions, Education, Skills CSV files) | Complete, structured | Medium | Arrives in about 10 minutes to 24 hours; read in the browser. Settings path confirmed by guides; check on LinkedIn's help page. |
+| 4 | **Quick glimpse form** (60 seconds: headline, current role and company, top five skills, one achievement) | Enough for headline, About and skills advice | Small | Needs no LinkedIn at all; works for learners who have no profile yet. |
+| 5 | **Sign in with LinkedIn** (OpenID Connect) | Name, photo, verified email only | Small, needs LinkedIn app credentials | **No experience or skills.** Useful only to prefill identity. |
+| 6 | **Member Data Portability API** | Full snapshot | Large | **Only members located in the EU, EEA or Switzerland**, so useless for India. |
+| 7 | **Browser extension that reads the learner's open LinkedIn page** | Everything | Medium | LinkedIn lists browser extensions among prohibited tools; learners risk their accounts. Not recommended. |
+| 8 | Data vendors and scrapers | Everything | Paid | Legal risk (see above). Not recommended. |
+
+**Where the value really comes from.** The resume plus the platform's own record of the learner's reviewed work carry the value; LinkedIn input is an optional second source. For learners with no LinkedIn profile, the larger win is *generating* one (the Elevation Kit), not analysing one.
+
 ## Sources
+- LinkedIn: [Prohibited software and extensions](https://www.linkedin.com/help/linkedin/answer/a1341387), [Sign In with LinkedIn using OpenID Connect](https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/sign-in-with-linkedin-v2), [Member Data Portability APIs](https://learn.microsoft.com/en-us/linkedin/dma/member-data-portability), [Member portability APIs (help)](https://www.linkedin.com/help/linkedin/answer/a6214075), [Get a copy of your data (help)](https://www.linkedin.com/help/linkedin/answer/50191)
+- Enforcement: [Proskauer: hiQ breached LinkedIn's terms](https://newmedialaw.proskauer.com/2022/11/11/court-finds-hiq-breached-linkedins-terms-prohibiting-scraping-but-in-mixed-ruling-declines-to-grant-summary-judgment-to-either-party-as-to-certain-key-issues/), [LinkedIn: legal win to protect member data (Proxycurl)](https://news.linkedin.com/2025/LinkedInWinsLegalBattleToProtectMemberData), [Social Media Today: LinkedIn wins case against scrapers](https://www.socialmediatoday.com/news/linkedin-wins-legal-case-data-scrapers-proxycurl/756101/), [StartupHub: Proxycurl shuts down](https://www.startuphub.ai/ai-news/startup-news/2025/the-1-linkedin-scraping-startup-proxycurl-shuts-down), [Bloomberg Law: LinkedIn's war against bot scrapers](https://news.bloomberglaw.com/artificial-intelligence/linkedins-war-against-bot-scrapers-ramps-up-as-ai-gets-smarter)
 - [IAPP: LinkedIn prevails in six-year lawsuit against data scraper](https://iapp.org/news/a/linkedin-prevails-in-six-year-lawsuit-against-data-scraper), [Columbia GFoE: hiQ Labs v. LinkedIn](https://globalfreedomofexpression.columbia.edu/cases/hiq-labs-v-linkedin), [Law.com: what the rulings say about scraping](https://www.law.com/therecorder/2022/12/22/what-recent-rulings-in-hiq-v-linkedin-and-other-cases-say-about-the-legality-of-data-scraping/)
 - ATS and resume guidance: [Enhancv](https://enhancv.com/blog/create-ATS-friendly-resume/), [Toptal](https://www.toptal.com/resume/career-center/ats-friendly-resumes-formatting-examples-and-common-mistakes), [Jobscan](https://jobscan.co/blog/20-ats-friendly-resume-templates/), [Simplify](https://simplify.jobs/blog/how-to-write-ats-resume-2026)
 - Resume as a web page: [JSON Resume](https://jsonresume.org/), [JSON Resume themes](https://docs.jsonresume.org/themes), [jkga/me portfolio template](https://www.github.com/jkga/me)
 - Earlier research: `docs/SKILL_ELEVATION_RESEARCH.md`, `docs/LEARNER_ENGAGEMENT_RESEARCH.md`
 - Not found: LinkedIn's current User Agreement wording and its data-export steps (the search returned only the hiQ case), India-specific fresher resume mistakes, and any LinkedIn-to-JSON-Resume converter.
+
+## 7. Held back: Sign in with LinkedIn (decision 2026-11-29)
+Built later, not now, because it returns only name, photo and verified email (no experience or skills), it needs credentials only the owner can create, and it changes the sign-in code every user passes through (`apps/web/lib/auth.ts`), which cannot be tested here without a database.
+Steps when wanted: (1) the owner creates a LinkedIn developer app and requests the "Sign In with LinkedIn using OpenID Connect" product; (2) add `LINKEDIN_CLIENT_ID` and `LINKEDIN_CLIENT_SECRET` to the environment and `docs/ENVIRONMENT_VARIABLES.md`; (3) add the LinkedIn provider next to the GitHub one, only when both variables exist, as GitHub is done today; (4) link by verified email using the any-email lookup in `lib/domain/identity.ts` so it never creates a second account; (5) use it only to prefill name and photo and to show "LinkedIn verified". Test with a real LinkedIn account before release.
+## 8. Built (2026-11-29, `docs/PROFILE_TOOLS_SPEC.md` §3a)
+Smarter paste, PDF reading in the browser, LinkedIn data export (.zip or CSV), and the 60-second form. Not tested in a real browser: the PDF worker loading and the zip reader's use of the browser's decompression. The pure parts and the library's text output were checked.

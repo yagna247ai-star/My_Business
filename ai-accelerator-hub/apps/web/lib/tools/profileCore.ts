@@ -18,6 +18,8 @@ export function checkProfileText(text: string): string | null {
   return null;
 }
 
+import { cleanProfileText } from './intake';
+
 /* ───────── parsing ───────── */
 type Sec = 'summary' | 'experience' | 'projects' | 'education' | 'skills' | 'certs' | 'contact' | 'other';
 const HEADINGS: Record<string, Sec> = {
@@ -39,12 +41,14 @@ const DATE_LINE = new RegExp(`^(?:${MONTH}\\s+)?(?:19|20)\\d{2}\\s*(?:-|–|—|
 const SKIP_NAME = /^(resume|curriculum vitae|cv|biodata|bio-data)$/i;
 const heading = (line: string): Sec | null => { const k = line.trim().replace(/:$/, '').toLowerCase(); return k.length <= 30 ? HEADINGS[k] ?? null : null; };
 const withHttps = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u}`).replace(/\/$/, '');
-const splitSkills = (lines: string[]) => [...new Set(lines.flatMap(l => l.replace(BULLET, '').split(/[,;|•·]/)).map(s => s.trim().replace(/\.$/, '')).filter(s => s.length >= 2 && s.length <= 40))];
+// One skill per line (LinkedIn) is kept whole; one or two lines of comma-separated skills (a resume) are split.
+const splitSkills = (lines: string[]) => [...new Set(lines.flatMap(l => (lines.length <= 2 ? l.replace(BULLET, '').split(/[,;|•·]/) : [l.replace(BULLET, '')])).map(s => s.trim().replace(/\.$/, '')).filter(s => s.length >= 2 && s.length <= 40))];
 const isContactLine = (l: string) => EMAIL.test(l) || URLISH.test(l) || /linkedin|github/i.test(l) || (/\d/.test(l) && l.replace(/\D/g, '').length >= 9);
 
 export function parseProfileText(text: string): ProfileDoc {
-  const lines = text.replace(/\r/g, '').split('\n').map(l => l.replace(/\s+$/, ''));
-  const raw = text.trim();
+  const cleaned = cleanProfileText(text);
+  const lines = cleaned.split('\n').map(l => l.replace(/\s+$/, ''));
+  const raw = cleaned.trim();
   const buckets: Record<Sec, string[]> = { summary: [], experience: [], projects: [], education: [], skills: [], certs: [], contact: [], other: [] };
   const found: Sec[] = []; const header: string[] = [];
   let cur: Sec | 'header' = 'header'; let blockEnds = false;
@@ -58,8 +62,9 @@ export function parseProfileText(text: string): ProfileDoc {
   const name = cand[0] ?? '';
   const rest = cand.slice(1);
   const looksLocation = (l: string) => /,/.test(l) && l.split(/\s+/).length <= 5 && !/\bat\b|\|/.test(l);
-  const location = rest.find(looksLocation) ?? null;
-  const headline = rest.find(l => !looksLocation(l)) ?? '';
+  const locs = rest.filter(looksLocation);
+  const location = locs[locs.length - 1] ?? null; // when two lines look like places, the last is the location and the earlier one is the headline
+  const headline = rest.find(l => l !== location) ?? '';
 
   const email = raw.match(EMAIL)?.[0] ?? null;
   const li = raw.match(LINKEDIN)?.[0]; const gh = raw.match(GITHUB)?.[0];
@@ -70,13 +75,15 @@ export function parseProfileText(text: string): ProfileDoc {
   const closeJob = (dates: string) => {
     const [a, b] = pending.length >= 2 ? [pending[0], pending[1]] : [pending[0] ?? '', ''];
     let title = '', company = '';
-    if (b) { company = a; title = b; }
+    if (b && /\s·\s/.test(b)) { title = a; company = b.split(/\s·\s/)[0].trim(); } // LinkedIn page: the title, then "Company · Full-time"
+    else if (b) { company = a; title = b; }
     else { const m = a.split(/,\s*|\s+at\s+|\s+@\s+|\s+\|\s+/); title = m[0]?.trim() ?? ''; company = m.slice(1).join(', ').trim(); }
     job = { title, company, dates, bullets: [] }; work.push(job); pending = [];
   };
   for (const l of buckets.experience) {
     if (BULLET.test(l)) { if (!job || pending.length) { if (pending.length) closeJob(''); else { job = { title: '', company: '', dates: '', bullets: [] }; work.push(job); } } job!.bullets.push(l.replace(BULLET, '').trim()); }
     else if (DATE_LINE.test(l)) closeJob(l);
+    else if (job && (job as Work).dates && !(job as Work).bullets.length && !pending.length && looksLocation(l)) continue; // the place line under a job's dates
     else if (job && !pending.length && (/[.!]$/.test(l) || l.length > 60) && job.bullets.length < 12) job.bullets.push(l);
     else pending.push(l);
   }

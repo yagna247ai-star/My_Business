@@ -1,18 +1,17 @@
 'use client';
 /** Profile Doctor (docs/PROFILE_TOOLS_SPEC.md §5): paste a resume and/or LinkedIn text, get a score and a fix list. Nothing is stored. */
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/client/api';
 import { useT } from '@/components/i18n/I18nProvider';
 import { Tv } from '@/components/i18n/Tv';
+import { ProfileInput } from './ProfileInput';
 
 type Finding = { id: string; severity: 'fix' | 'tip'; found: string; why: string; fix: string };
 type Analysis = { score: number; checks: { id: string; label: string; weight: number; earned: number }[]; findings: Finding[]; strengths: string[]; evidenceGaps: { item: string; line: string }[]; stats: { words: number; bullets: number; bulletsWithNumbers: number; skills: number } };
 type Compare = Record<'companiesOnlyInResume' | 'companiesOnlyInLinkedin' | 'titlesOnlyInResume' | 'titlesOnlyInLinkedin' | 'skillsOnlyInResume' | 'skillsOnlyInLinkedin', string[]>;
 type Result = { resume: Analysis | null; linkedin: Analysis | null; compare: Compare | null };
 const ROLES = [['', 'No target role'], ['data', 'Data Analyst'], ['agents', 'AI Agent Developer'], ['genai', 'GenAI Developer'], ['ml', 'Machine Learning Engineer']] as const;
-
-function readTxt(file: File, set: (s: string) => void) { const r = new FileReader(); r.onload = () => set(String(r.result ?? '').slice(0, 60_000)); r.readAsText(file); }
 
 function Report({ title, a }: { title: string; a: Analysis }) {
   const t = useT();
@@ -33,7 +32,7 @@ function Report({ title, a }: { title: string; a: Analysis }) {
 }
 
 export function ProfileDoctor() {
-  const t = useT(); const router = useRouter(); const resumeFile = useRef<HTMLInputElement>(null); const liFile = useRef<HTMLInputElement>(null);
+  const t = useT(); const router = useRouter();
   const [resume, setResume] = useState(''); const [linkedin, setLinkedin] = useState(''); const [role, setRole] = useState(''); const [extra, setExtra] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [res, setRes] = useState<Result | null>(null);
   const run = async () => {
@@ -46,13 +45,9 @@ export function ProfileDoctor() {
   return (
     <div className="stack gap-16">
       <div className="card card-pad stack gap-12">
-        <label className="stack gap-4 small"><b>{t('Your resume (paste the text)')}</b>
-          <textarea className="input" rows={9} value={resume} maxLength={60_000} onChange={e => setResume(e.target.value)} placeholder={t('Paste your resume text here')} /></label>
-        <div className="row gap-8 wrap"><input ref={resumeFile} type="file" accept=".txt,text/plain" hidden onChange={e => e.target.files?.[0] && readTxt(e.target.files[0], setResume)} /><button className="btn btn-text btn-sm" type="button" onClick={() => resumeFile.current?.click()}>{t('Load a .txt file')}</button></div>
-        <label className="stack gap-4 small"><b>{t('Your LinkedIn profile (optional, paste the text)')}</b>
-          <textarea className="input" rows={7} value={linkedin} maxLength={60_000} onChange={e => setLinkedin(e.target.value)} placeholder={t('On your LinkedIn profile choose More, then Save to PDF, open the PDF, select all, copy and paste here')} /></label>
-        <div className="row gap-8 wrap"><input ref={liFile} type="file" accept=".txt,text/plain" hidden onChange={e => e.target.files?.[0] && readTxt(e.target.files[0], setLinkedin)} /><button className="btn btn-text btn-sm" type="button" onClick={() => liFile.current?.click()}>{t('Load a .txt file')}</button></div>
-        <p className="muted xs">{t('We cannot read a LinkedIn link for you, because LinkedIn does not allow it. Paste the text instead. What you paste is checked and then forgotten.')}</p>
+        <ProfileInput label={t('Your resume')} value={resume} onChange={setResume} placeholder={t('Paste your resume text here')} />
+        <ProfileInput label={t('Your LinkedIn profile (optional)')} value={linkedin} onChange={setLinkedin} linkedin placeholder={t('Paste the text of your LinkedIn profile here')} />
+        <p className="muted xs">{t('What you add is checked in the request and then forgotten. Nothing is stored.')}</p>
         <div className="row gap-8 wrap" style={{ alignItems: 'flex-end' }}>
           <label className="stack gap-4 small">{t('Target role')}<select className="select" value={role} onChange={e => setRole(e.target.value)}>{ROLES.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</select></label>
           <label className="stack gap-4 small" style={{ flex: 1, minWidth: 200 }}>{t('Extra keywords from the job (comma separated)')}<input className="input" value={extra} maxLength={400} onChange={e => setExtra(e.target.value)} /></label>
