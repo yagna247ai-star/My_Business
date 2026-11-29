@@ -16,7 +16,7 @@ function safeNext(raw: string | null) {
 function LoginForm() {
   const router = useRouter(); const sp = useSearchParams(); const t = useT();
   const [email, setEmail] = useState(() => sp.get('email') || ''); const [password, setPassword] = useState('');
-  const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [showPw, setShowPw] = useState(false);
+  const [error, setError] = useState(() => (/csrf/i.test(sp.get('error') || '') ? t('Your sign-in page had expired. Enter your password again. If this keeps happening, allow cookies for this site.') : '')); const [busy, setBusy] = useState(false); const [showPw, setShowPw] = useState(false);
   const registered = !!sp.get('registered'); const reset = !!sp.get('reset');
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,7 +25,10 @@ function LoginForm() {
     if (!email.trim() || !password) { setError(t('Enter your email and password.')); return; }
     setBusy(true);
     try {
-      const r = await signIn('credentials', { email: email.trim(), password, redirect: false });
+      const go = () => signIn('credentials', { email: email.trim(), password, redirect: false });
+      let r = await go();
+      if (r?.error && /csrf/i.test(r.error)) r = await go(); // a stale page or a first-visit cookie race: one fresh token, one retry
+      if (r?.error && /csrf/i.test(r.error)) { setError(t('Your sign-in page had expired. Enter your password again. If this keeps happening, allow cookies for this site.')); setBusy(false); return; }
       if (!r || r.error) { setError(t('That email and password do not match, or the account is temporarily locked after too many attempts. Try again in 15 minutes.')); setBusy(false); return; }
       router.replace(safeNext(sp.get('next'))); router.refresh();
     } catch {

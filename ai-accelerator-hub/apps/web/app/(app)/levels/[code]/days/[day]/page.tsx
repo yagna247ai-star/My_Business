@@ -24,6 +24,7 @@ export const dynamic = 'force-dynamic';
 import { Render } from '@/components/learn/Markdown';
 import { DaySide } from '@/components/learn/DaySide';
 import { coachStatus } from '@/lib/ai/coach';
+import { SideToggle } from '@/components/learn/SideToggle';
 import { dayFeed } from '@/lib/domain/feed';
 import { reposForDay } from '@/lib/domain/dayResources';
 
@@ -80,8 +81,9 @@ async function DayPage({ params, searchParams }: { params: Promise<{ code: strin
         <span className="muted small">{t('{n}% of the 45 days', { n: Math.round((dayNo / 45) * 100) })}</span>
       </div>
     </section>
-    <div className="day-layout">
+    <div className="day-layout" data-side="on">
     <div className="day-main">
+    <div className="day-only-wide" style={{ marginBottom: 10 }}><SideToggle /></div>
     {translated ? <p className="muted small" style={{ maxWidth: 820, marginBottom: 10 }}>{t('Machine translation. Code, SQL and Excel formulas stay in English.')} <Link className="link" href={`/levels/${code}/days/${dayNo}?orig=1`}>{t('Show the English original')}</Link></p> : <TranslateLesson code={code} day={dayNo} />}
     {guided && (() => {
       // Steps first: say how many there are and jump to the open one, so nobody misses them under a long lesson.

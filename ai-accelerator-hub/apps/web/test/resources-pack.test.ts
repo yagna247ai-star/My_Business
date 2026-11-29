@@ -1,7 +1,7 @@
 // docs/RESOURCES_MODULE_SPEC.md: Recall Cards (pure rules and the PDF; no database).
 import { describe, it, expect } from 'vitest';
 import { buildLevelPack, buildActivityPack, packWordCount, type LevelFacts, type ActivityFact } from '@/lib/resources/packCore';
-import { renderLevelPdf, renderActivityPdf } from '@/lib/resources/pdf';
+import { renderLevelPdf } from '@/lib/resources/pdf';
 
 const quiz = (n: number) => Array.from({ length: n }, (_, i) => ({ q: `Question ${i + 1} about classes?`, options: ['right', 'wrong'], answer: 0, why: 'Because.' }));
 const act = (idx: number, kind: string, title: string, state: ActivityFact['state'], data: Record<string, unknown>, cfg: Record<string, unknown> = {}): ActivityFact => ({ idx, kind, title, state, data, cfg: { estMinutes: 20, ...cfg }, minutesSpent: null });
@@ -188,31 +188,37 @@ async function pdfText(bytes: Uint8Array) {
   return { pages: doc.numPages as number, text };
 }
 
-describe('recall card PDFs', () => {
-  it('AC-3: the level PDF is a real PDF of at most two pages with the three panels, and is short', async () => {
-    const bytes = await renderLevelPdf(buildLevelPack(facts()));
+const acts = (f: ReturnType<typeof facts>) => f.activities.map(x => buildActivityPack(f, x.idx)!);
+const render = (f: ReturnType<typeof facts>) => renderLevelPdf(buildLevelPack(f), acts(f));
+
+describe('one PDF per level', () => {
+  it('AC-3: one real PDF of at most three pages covers the card, every activity, the plan and the check', async () => {
+    const f = facts();
+    const bytes = await render(f);
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
     const { pages, text } = await pdfText(bytes);
-    expect(pages).toBeLessThanOrEqual(2);
-    for (const w of ['I LEARNED', 'I MISSED', 'IMPROVE NEXT TIME', 'Presentations', 'Roopa Manidi', 'Get a job', 'CHECK YOURSELF']) expect(text).toContain(w);
+    expect(pages).toBeLessThanOrEqual(3);
+    for (const w of ['I LEARNED', 'I MISSED', 'IMPROVE NEXT TIME', 'Presentations', 'Roopa Manidi', 'Get a job', 'ACTIVITIES', 'MY PLAN FOR NEXT TIME', 'CHECK YOURSELF']) expect(text).toContain(w);
+    for (const a of acts(f)) expect(text).toContain(a.title);
     expect(text).toMatch(/clarity/i);
-    expect(text.length).toBeLessThan(2600);
+    expect(text.length).toBeLessThan(4200);
   });
 
-  it('AC-4: the activity PDF is one page', async () => {
-    const { pages, text } = await pdfText(await renderActivityPdf(buildActivityPack(facts(), 2)!, buildLevelPack(facts())));
-    expect(pages).toBe(1);
-    for (const w of ['I LEARNED', 'I MISSED', 'IMPROVE NEXT TIME', 'Learn']) expect(text).toContain(w);
+  it('AC-4: each activity shows its status, what was done, and its first thing to improve', async () => {
+    const f = facts(); const { text } = await pdfText(await render(f));
+    const a = acts(f).find(x => x.improve.length)!;
+    expect(text).toContain(a.did.slice(0, 20));
+    expect(text).toContain(a.improve[0].action.slice(0, 20));
   });
 
   it('AC-15: the PDF lists the learner\'s own plan', async () => {
-    const { text } = await pdfText(await renderLevelPdf(buildLevelPack(facts({ plan: [{ text: 'Ask a mentor to check slide 2', status: 'open' }, { text: 'Write one headline per slide', status: 'done' }] }))));
+    const { text } = await pdfText(await render(facts({ plan: [{ text: 'Ask a mentor to check slide 2', status: 'open' }, { text: 'Write one headline per slide', status: 'done' }] })));
     expect(text).toContain('MY PLAN'); expect(text).toContain('Ask a mentor to check slide 2'); expect(text).toContain('Write one headline per slide');
   });
 
   it('a level with no gaps and one not yet started still render', async () => {
-    expect((await pdfText(await renderLevelPdf(buildLevelPack(perfect())))).text).toMatch(/no gaps/i);
+    expect((await pdfText(await render(perfect()))).text).toMatch(/no gaps/i);
     const fresh = facts({ levelState: 'available', review: null, boss: null, attempts: 0 }); fresh.activities = fresh.activities.map(a => ({ ...a, state: 'pending', data: {} }));
-    expect((await pdfText(await renderLevelPdf(buildLevelPack(fresh)))).pages).toBeLessThanOrEqual(2);
+    expect((await pdfText(await render(fresh))).pages).toBeLessThanOrEqual(3);
   });
 });

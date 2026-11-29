@@ -6,7 +6,7 @@
  */
 import { useState } from 'react';
 import Link from 'next/link';
-import { Bot, BookOpen, CheckCircle2, ExternalLink, GitFork, MessageCircle, Paperclip, Send } from 'lucide-react';
+import { Bot, BookOpen, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, GitFork, MessageCircle, Paperclip, Send } from 'lucide-react';
 import { api, ApiError } from '@/lib/client/api';
 import { CoachChat } from '@/components/learn/CoachChat';
 import { useT } from '@/components/i18n/I18nProvider';
@@ -40,25 +40,22 @@ export function DaySide({ code, day, dayTitle, coach, materials, feed: initialFe
   return (
     <div className="stack gap-12 day-side">
       {coach && (
-        <section className="card card-pad stack gap-8" aria-labelledby="dsCoach">
-          <h2 className="h4 row gap-8" id="dsCoach" style={{ alignItems: 'center', margin: 0 }}><Bot size={16} aria-hidden="true" />{t('Ask the AI mentor')}</h2>
+        <Fold id="dsCoach" gap={8} icon={<Bot size={16} aria-hidden="true" />} title={t('Ask the AI mentor')}>
           <p className="muted xs" style={{ margin: 0 }}>{t('It has read today’s lesson. It explains and gives hints, not the answers.')}</p>
           <CoachChat compact assistants={coach.assistants} configured={coach.configured} creditsLeft={coach.creditsLeft} context={{ levelCode: code, day }}
             prompts={['Explain today’s idea in simple words', 'Give me a hint for the step I am on', 'Show me where this is used at work']} />
-        </section>
+        </Fold>
       )}
 
       {materials.length > 0 && (
-        <section className="card card-pad stack gap-6" aria-labelledby="dsMat">
-          <h2 className="h4 row gap-8" id="dsMat" style={{ alignItems: 'center', margin: 0 }}><Paperclip size={16} aria-hidden="true" />{t('Today’s materials')}</h2>
+        <Fold id="dsMat" gap={6} icon={<Paperclip size={16} aria-hidden="true" />} title={t('Today’s materials')}>
           <ul className="ds-list">{materials.map(m => <li key={m.id}><a className="link small" href={`/api/v1/materials/${m.id}/open`} target="_blank" rel="noopener noreferrer"><BookOpen size={12} aria-hidden="true" /> <Tv v={m.title} /> <ExternalLink size={10} aria-hidden="true" /></a></li>)}</ul>
           <a className="link xs" href="#materials">{t('Tick Studied / Practised')} ↑</a>
-        </section>
+        </Fold>
       )}
 
       {feed && (
-        <section className="card card-pad stack gap-8" aria-labelledby="dsFeed">
-          <h2 className="h4 row gap-8" id="dsFeed" style={{ alignItems: 'center', margin: 0 }}><MessageCircle size={16} aria-hidden="true" />{t('Classmates on Day {n}', { n: day })}</h2>
+        <Fold id="dsFeed" gap={8} icon={<MessageCircle size={16} aria-hidden="true" />} title={t('Classmates on Day {n}', { n: day })}>
           {feed.items.length ? (
             <ul className="ds-list">{feed.items.map(p => (
               <li key={p.id}><Link className="ds-post" href={`/feed?post=${p.id}`}>
@@ -75,12 +72,11 @@ export function DaySide({ code, day, dayTitle, coach, materials, feed: initialFe
             {sent && <p className="wk-ok xs" role="status" style={{ margin: 0 }}>{t('Posted to the feed. You get a notification when someone replies.')}</p>}
             <div><button className="btn btn-outline btn-sm" type="submit" disabled={busy || draft.trim().length < 5}><Send size={13} aria-hidden="true" /> {busy ? t('Posting…') : t('Ask the class')}</button></div>
           </form>
-        </section>
+        </Fold>
       )}
 
       {(repos.learn.length > 0 || repos.projects.length > 0) && (
-        <section className="card card-pad stack gap-8" aria-labelledby="dsRepos">
-          <h2 className="h4 row gap-8" id="dsRepos" style={{ alignItems: 'center', margin: 0 }}><GitFork size={16} aria-hidden="true" />{t('Go deeper on GitHub')}</h2>
+        <Fold id="dsRepos" gap={8} icon={<GitFork size={16} aria-hidden="true" />} title={t('Go deeper on GitHub')}>
           <p className="muted xs" style={{ margin: 0 }}>{t('For today')}: <b><Tv v={repos.topic} /></b></p>
           {repos.learn.length > 0 && <>
             <span className="section-label">{t('Learn and practise')}</span>
@@ -91,9 +87,24 @@ export function DaySide({ code, day, dayTitle, coach, materials, feed: initialFe
             <ul className="ds-list">{repos.projects.map(r => <li key={r.repo}><RepoCard r={r} contributeText={t('Good first issues')} /></li>)}</ul>
           </>}
           <p className="muted xs" style={{ margin: 0 }}>{t('Free and open source. Optional: today’s steps are all you need for points.')}</p>
-        </section>
+        </Fold>
       )}
     </div>
+  );
+}
+
+/** A side widget that folds shut by its heading. */
+function Fold({ id, icon, title, children, gap = 8 }: { id: string; icon: React.ReactNode; title: React.ReactNode; children: React.ReactNode; gap?: number }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <section className={`card card-pad stack gap-${gap}`} aria-labelledby={id}>
+      <h2 className="h4" id={id} style={{ margin: 0 }}>
+        <button type="button" className="row between gap-8" aria-expanded={open} onClick={() => setOpen(o => !o)} style={{ all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
+          {icon}<span style={{ flex: 1 }}>{title}</span>{open ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+        </button>
+      </h2>
+      {open && children}
+    </section>
   );
 }
 

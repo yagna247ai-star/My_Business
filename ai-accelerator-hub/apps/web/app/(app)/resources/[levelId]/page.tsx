@@ -47,7 +47,6 @@ async function LevelResources({ params }: { params: Promise<{ levelId: string }>
           {l.activities.map(a => (
             <li key={a.idx} className="row gap-8 wrap small" style={{ alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid var(--border, #e5e7eb)', paddingTop: 8 }}>
               <span><b>{a.idx}. {a.title}</b> <Chip s={a.status} /> <span className="muted">· {a.did}</span></span>
-              {a.status !== 'todo' && <a href={`/api/v1/resources/levels/${l.levelId}/pdf?activity=${a.idx}`} target="_blank" rel="noopener noreferrer"><Tr>Open PDF</Tr></a>}
             </li>))}
         </ul>
       </div>

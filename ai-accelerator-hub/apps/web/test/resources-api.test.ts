@@ -32,22 +32,19 @@ describe('Resources P0', () => {
     expect(levels[levels.length - 1].pack).toBeNull(); // not reached yet
   });
 
-  it('AC-8: the level and activity PDFs are real PDFs for the owner, and another institution cannot reach them', async () => {
+  it('AC-8: the level PDF is a real PDF for the owner, and another institution cannot reach them', async () => {
     const level = (await listResources(learner))[0].levels[0];
     const whole = await levelPdf(learner, level.levelId);
     expect(new TextDecoder().decode(whole.bytes.slice(0, 5))).toBe('%PDF-');
     expect(whole.filename).toMatch(/level-1-recall\.pdf$/);
-    const one = await levelPdf(learner, level.levelId, 2);
-    expect(new TextDecoder().decode(one.bytes.slice(0, 5))).toBe('%PDF-'); expect(one.filename).toMatch(/activity-2/);
     await expect(levelPdf(staff, level.levelId)).rejects.toThrow(/not part of your journeys/);
     expect(await listResources(staff)).toEqual([]);
-    await expect(levelPdf(learner, level.levelId, 99)).rejects.toThrow(/does not exist/);
   });
 
   it('AC-8: opening a PDF is audited, and a locked level is refused', async () => {
     const js = await listResources(learner); const locked = js[0].levels[js[0].levels.length - 1];
     await expect(levelPdf(learner, locked.levelId)).rejects.toThrow(/not open yet/);
-    expect(await prisma.auditLog.count({ where: { action: 'resources.pdf_opened', actorUserId: learner.userId } })).toBeGreaterThanOrEqual(2);
+    expect(await prisma.auditLog.count({ where: { action: 'resources.pdf_opened', actorUserId: learner.userId } })).toBeGreaterThanOrEqual(1);
   });
 
   it('AC-10: reading never changes learning records', async () => {

@@ -112,8 +112,17 @@ const planBox = (d: Doc, y: number, plan: PlanItem[]): number => {
   return planHeight(plan);
 };
 
-export function renderLevelPdf(p: Pack): Promise<Uint8Array> {
+const bar = (d: Doc, title: string, sub: string) => {
+  d.rect(0, 0, W, 70).fill(C.brand);
+  d.fillColor(C.white).font('Helvetica-Bold').fontSize(18).text(safe(title), M, 18, { lineBreak: false });
+  d.font('Helvetica').fontSize(10).fillColor('#bfdbfe').text(safe(sub), M, 44, { lineBreak: false });
+};
+const cut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`);
+
+/** One PDF per level: page 1 the Recall Card, page 2 every activity, page 3 the plan and the self-check. */
+export function renderLevelPdf(p: Pack, acts: ActivityPack[] = []): Promise<Uint8Array> {
   return make(`${p.title} recall card`, d => {
+    // Page 1: the card
     header(d, p.title, p.subtitle, p.learner, p.generatedOn, p.goalLabel);
     ring(d, 84, 160, 34, p.ring.done, p.ring.total);
     strip(d, p.strip, 170, W - M - 20, 152);
@@ -128,35 +137,45 @@ export function renderLevelPdf(p: Pack): Promise<Uint8Array> {
     d.fillColor(C.grey).font('Helvetica-Bold').fontSize(8.5).text('WHERE YOU ARE NOW', M + 12, y + 9, { lineBreak: false });
     d.fillColor(C.ink).font('Helvetica').fontSize(11).text(safe(p.scenario), M + 12, y + 23, { width: W - 2 * M - 24 });
     y += 62;
-    if (p.minutes.spent != null) { d.fillColor(C.grey).font('Helvetica').fontSize(8.5).text(safe(`Time: about ${p.minutes.spent} min of ${p.minutes.est} planned`), M, y, { lineBreak: false }); y += 20; }
-    if (y + 6 + planHeight(p.plan) < 796) planBox(d, y + 6, p.plan);
+    if (p.minutes.spent != null) d.fillColor(C.grey).font('Helvetica').fontSize(8.5).text(safe(`Time: about ${p.minutes.spent} min of ${p.minutes.est} planned`), M, y, { lineBreak: false });
     footer(d, p.generatedOn);
-    if (p.check.length) {
-      d.addPage();
-      d.rect(0, 0, W, 70).fill(C.brand);
-      d.fillColor(C.white).font('Helvetica-Bold').fontSize(18).text('CHECK YOURSELF', M, 18, { lineBreak: false });
-      d.font('Helvetica').fontSize(10).fillColor('#bfdbfe').text('Cover the answers. Say each one aloud, then check.', M, 44, { lineBreak: false });
-      let qy = 100;
-      p.check.forEach((c, i) => { d.fillColor(C.ink).font('Helvetica-Bold').fontSize(12).text(safe(`${i + 1}.  ${c.q}`), M, qy, { width: W - 2 * M }); qy = d.y + 6; d.lineWidth(0.6).strokeColor(C.line).moveTo(M, qy + 16).lineTo(W - M, qy + 16).stroke().moveTo(M, qy + 36).lineTo(W - M, qy + 36).stroke(); qy += 64; });
-      d.fillColor(C.grey).font('Helvetica-Bold').fontSize(8.5).text('ANSWERS', M, 740, { lineBreak: false });
-      d.font('Helvetica').fontSize(8.5).text(safe(p.check.map((c, i) => `${i + 1}) ${c.a}`).join('     ')), M, 754, { width: W - 2 * M });
+
+    // Page 2: every activity, one band each
+    if (acts.length) {
+      d.addPage(); bar(d, 'ACTIVITIES', `${p.title}: what you did, and what to do next`);
+      const rowH = Math.min(100, Math.floor(700 / acts.length));
+      acts.forEach((a, i) => {
+        const top = 84 + i * rowH; const s = STATUS[a.status];
+        d.roundedRect(M, top, W - 2 * M, rowH - 8, 8).fill(i % 2 ? C.white : C.soft);
+        d.circle(M + 22, top + 24, 13).fill(s.fill); d.fillColor(C.white).font('Helvetica-Bold').fontSize(11).text(String(i + 1), M + 9, top + 18, { width: 26, align: 'center', lineBreak: false });
+        d.fillColor(C.ink).font('Helvetica-Bold').fontSize(11).text(safe(cut(a.title, 40)), M + 44, top + 9, { lineBreak: false });
+        d.fillColor(s.fill).font('Helvetica-Bold').fontSize(8.5).text(s.label.toUpperCase(), M + 44, top + 24, { lineBreak: false });
+        d.fillColor(C.grey).font('Helvetica').fontSize(8.5).text(safe(a.time), M + 100, top + 24, { lineBreak: false });
+        d.fillColor(C.ink).font('Helvetica').fontSize(9).text(safe(cut(a.did, 95)), M + 44, top + 40, { width: W - 2 * M - 56, lineBreak: false });
+        const miss = a.missed[0]; const imp = a.improve[0]; let ly = top + 54;
+        if (miss) { d.fillColor(C.amber).font('Helvetica-Bold').fontSize(8.5).text('MISSED', M + 44, ly, { lineBreak: false }); d.fillColor(C.ink).font('Helvetica').text(safe(cut(miss.text, 80)), M + 90, ly, { lineBreak: false }); ly += 13; }
+        if (imp && ly + 12 < top + rowH - 6) { d.fillColor(C.blue).font('Helvetica-Bold').fontSize(8.5).text('NEXT', M + 44, ly, { lineBreak: false }); d.fillColor(C.ink).font('Helvetica').text(safe(cut(imp.action, 80)), M + 90, ly, { lineBreak: false }); }
+      });
       footer(d, p.generatedOn);
     }
-  });
-}
 
-export function renderActivityPdf(a: ActivityPack, level: Pack): Promise<Uint8Array> {
-  return make(`${a.levelTitle}: ${a.title}`, d => {
-    header(d, a.title, a.levelTitle, a.learner, a.generatedOn, a.goalLabel);
-    const s = STATUS[a.status];
-    d.circle(M + 14, 128, 14).fill(s.fill); d.fillColor(C.ink).font('Helvetica-Bold').fontSize(13).text(safe(a.did), M + 38, 112, { width: W - 2 * M - 40, lineBreak: false });
-    d.fillColor(s.fill).font('Helvetica-Bold').fontSize(9).text(s.label.toUpperCase(), M + 38, 131, { lineBreak: false });
-    d.fillColor(C.grey).font('Helvetica').fontSize(9).text(safe(a.time), M + 120, 131, { lineBreak: false });
-    const y = 168 + panels(d, 168, a.learned, a.missed, a.improve, false, 120, a.status === 'revisit' ? 'Not solid yet. Use the steps on the right.' : a.status === 'skipped' ? 'Skipped for now.' : 'Finish this activity to fill this in.') + 18;
-    d.roundedRect(M, y, W - 2 * M, 54, 8).fill(C.soft);
-    d.fillColor(C.grey).font('Helvetica-Bold').fontSize(8.5).text('WHERE YOU ARE IN THIS LEVEL', M + 12, y + 9, { lineBreak: false });
-    d.fillColor(C.ink).font('Helvetica').fontSize(11).text(safe(level.scenario), M + 12, y + 23, { width: W - 2 * M - 24 });
-    if (y + 72 + planHeight(level.plan) < 796) planBox(d, y + 72, level.plan);
-    footer(d, a.generatedOn);
+    // Page 3: the learner's plan, then the self-check
+    d.addPage(); bar(d, 'PLAN AND CHECK', 'Decide what you will do next, then test yourself');
+    const used = planBox(d, 92, p.plan);
+    if (p.check.length) {
+      let qy = 92 + used + 22;
+      d.fillColor(C.grey).font('Helvetica-Bold').fontSize(8.5).text('CHECK YOURSELF', M, qy, { lineBreak: false });
+      d.font('Helvetica').fontSize(8.5).text('Cover the answers. Say each one aloud, then check.', M + 100, qy, { lineBreak: false }); qy += 18;
+      const shown: typeof p.check = [];
+      for (const c of p.check) {
+        d.font('Helvetica-Bold').fontSize(11); const h = d.heightOfString(safe(`${shown.length + 1}.  ${c.q}`), { width: W - 2 * M });
+        if (qy + h + 50 > 722) break;
+        d.fillColor(C.ink).text(safe(`${shown.length + 1}.  ${c.q}`), M, qy, { width: W - 2 * M });
+        qy = d.y + 4; d.lineWidth(0.6).strokeColor(C.line).moveTo(M, qy + 16).lineTo(W - M, qy + 16).stroke().moveTo(M, qy + 34).lineTo(W - M, qy + 34).stroke(); qy += 46; shown.push(c);
+      }
+      d.fillColor(C.grey).font('Helvetica-Bold').fontSize(8.5).text('ANSWERS', M, 740, { lineBreak: false });
+      d.font('Helvetica').fontSize(8.5).text(safe(shown.map((c, i) => `${i + 1}) ${c.a}`).join('     ')), M, 754, { width: W - 2 * M });
+    }
+    footer(d, p.generatedOn);
   });
 }

@@ -9,7 +9,7 @@ import { hasPerm } from '@/lib/server/context';
 import { badRequest, forbidden, notFound } from '@/lib/server/errors';
 import { audit } from '@/lib/server/audit';
 import { buildActivityPack, buildLevelPack, type ActivityFact, type ActivityPack, type LevelFacts, type Pack, type PlanItem } from '@/lib/resources/packCore';
-import { renderActivityPdf, renderLevelPdf } from '@/lib/resources/pdf';
+import { renderLevelPdf } from '@/lib/resources/pdf';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const json = (raw: string | null | undefined): any => { try { return raw ? JSON.parse(raw) : {}; } catch { return {}; } };
@@ -83,22 +83,19 @@ export async function listResources(ctx: Ctx): Promise<ResourceJourney[]> {
   return out;
 }
 
-/** The PDF of one level, or of one activity in it. Only for the signed-in learner's own level; anything else is "not found". */
-export async function levelPdf(ctx: Ctx, levelId: string, activityIdx?: number): Promise<{ bytes: Uint8Array; filename: string }> {
+/** The one PDF of a level: card, every activity, plan and check. Only for the signed-in learner's own level; anything else is "not found". */
+export async function levelPdf(ctx: Ctx, levelId: string): Promise<{ bytes: Uint8Array; filename: string }> {
   for (const e of await myEnrollments(ctx)) {
     const L = await loadEnrollment(ctx, e.id, e.journey.title, e.journeyId);
     const lv = L.levels.find(l => l.id === levelId); const f = L.facts.get(levelId);
     if (!lv || !f) continue;
     if (f.levelState === 'locked') throw notFound('This level is not open yet.');
     const level = buildLevelPack(f);
+    const acts = f.activities.map(a => buildActivityPack(f, a.idx)).filter((a): a is NonNullable<typeof a> => !!a);
     const slug = `${e.journey.title}-level-${lv.idx}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    let bytes: Uint8Array, filename: string;
-    if (activityIdx != null) {
-      const a = buildActivityPack(f, activityIdx); if (!a) throw notFound('That activity does not exist.');
-      bytes = await renderActivityPdf(a, level); filename = `${slug}-activity-${activityIdx}-recall.pdf`;
-    } else { bytes = await renderLevelPdf(level); filename = `${slug}-recall.pdf`; }
-    await audit(prisma, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'resources.pdf_opened', resourceType: 'Level', resourceId: levelId, after: { activity: activityIdx ?? null } });
-    return { bytes, filename };
+    const bytes = await renderLevelPdf(level, acts);
+    await audit(prisma, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'resources.pdf_opened', resourceType: 'Level', resourceId: levelId, after: {} });
+    return { bytes, filename: `${slug}-recall.pdf` };
   }
   throw notFound('That level is not part of your journeys.');
 }
