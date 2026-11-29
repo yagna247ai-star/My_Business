@@ -57,7 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (hasPerm(ctx, 'institute:manage')) nav.push({ href: '/api-docs', label: 'API docs', icon: 'book', group: 'Governance' }); // docs/API_DOCS_SPEC.md
   if (!learner) nav.push({ href: '/library', label: 'Open-source Library', icon: 'book', group: 'Resources' });
   if (learner) nav.push({ href: '/career', label: 'Career', icon: 'award', group: 'Grow' });
-  if (learner) nav.push({ href: '/resources', label: 'Resources', icon: 'book', group: 'Grow' }); // docs/RESOURCES_MODULE_SPEC.md
+  if (learner) nav.push({ href: '/resources', label: 'Resources', icon: 'book', group: 'Resources' }); // docs/RESOURCES_MODULE_SPEC.md
   if (learner) nav.push({ href: '/tools', label: 'Tools to Elevate Skills', icon: 'award', group: 'Grow' }); // docs/PROFILE_TOOLS_SPEC.md
   if (hasPerm(ctx, 'talent:discover')) nav.push({ href: '/talent', label: 'Talent', icon: 'users', group: 'Governance' });
   if (hasPerm(ctx, 'billing:self')) nav.push({ href: '/billing', label: 'Plans & Billing', icon: 'card', group: 'Account' });
