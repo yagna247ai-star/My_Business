@@ -66,7 +66,7 @@ const nextConfig = {
   outputFileTracingRoot: path.resolve(__dirname, '../..'),
   // Server Actions only from our own origin (no wildcard).
   // LangGraph hangs when bundled by Next; load the LangChain packages from node_modules at runtime instead.
-  serverExternalPackages: ['@langchain/langgraph', '@langchain/langgraph-checkpoint', '@langchain/core'],
+  serverExternalPackages: ['@langchain/langgraph', '@langchain/langgraph-checkpoint', '@langchain/core', 'pdfkit'], // pdfkit (Resources PDFs) is loaded from node_modules at runtime too
   experimental: { serverActions: { allowedOrigins: [siteHost, ...(process.env.APP_ORIGIN ? [process.env.APP_ORIGIN] : [])] } },
   images: { remotePatterns: [{ protocol: 'https', hostname: 'avatars.githubusercontent.com' }] },
   async headers() {

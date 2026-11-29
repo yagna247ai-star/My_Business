@@ -111,6 +111,9 @@
    "name": "register"
   },
   {
+   "name": "resources"
+  },
+  {
    "name": "reviews"
   },
   {
@@ -8415,6 +8418,53 @@
         ]
        }
       }
+     }
+    }
+   }
+  },
+  "/api/v1/resources/levels/{levelId}/pdf": {
+   "get": {
+    "tags": [
+     "resources"
+    ],
+    "operationId": "get_v1_resources_levels_levelId_pdf",
+    "summary": "GET resources/levels/{levelId}/pdf",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/resources/levels/[levelId]/pdf/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "resources-pdf",
+     "max": 40,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "levelId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
      }
     }
    }

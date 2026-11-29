@@ -1,0 +1,147 @@
+// docs/RESOURCES_MODULE_SPEC.md: Recall Cards (pure rules and the PDF; no database).
+import { describe, it, expect } from 'vitest';
+import { buildLevelPack, buildActivityPack, packWordCount, type LevelFacts, type ActivityFact } from '@/lib/resources/packCore';
+import { renderLevelPdf, renderActivityPdf } from '@/lib/resources/pdf';
+
+const quiz = (n: number) => Array.from({ length: n }, (_, i) => ({ q: `Question ${i + 1} about classes?`, options: ['right', 'wrong'], answer: 0, why: 'Because.' }));
+const act = (idx: number, kind: string, title: string, state: ActivityFact['state'], data: Record<string, unknown>, cfg: Record<string, unknown> = {}): ActivityFact => ({ idx, kind, title, state, data, cfg: { estMinutes: 20, ...cfg }, minutesSpent: null });
+
+function facts(over: Partial<LevelFacts> = {}): LevelFacts {
+  return {
+    learner: 'Roopa Manidi', journey: 'Presentations', levelIdx: 1, levelTitle: 'Framing the Story', levelState: 'approved',
+    activities: [
+      act(1, 'briefing', 'Mission Briefing', 'completed', { choice: 1 }, { check: { answer: 1 } }),
+      act(2, 'learn', 'Learn', 'completed', { score: 70 }, { passPct: 60, quiz: quiz(5), lessons: [{ title: 'Audience first', body: 'Know who is listening.' }, { title: 'One idea per slide', body: 'Keep it simple.' }, { title: 'Show, do not tell', body: 'Use visuals.' }] }),
+      act(3, 'explore', 'Explore', 'completed', { right: 1, attested: true }, { questions: quiz(3), passMin: 1, repo: { fullName: 'acme/slides' } }),
+      act(4, 'build', 'Build: your first deck outline', 'completed', { brief: { tool: 'ChatGPT', iterations: [{ prompt: 'a' }, { prompt: 'b' }, { prompt: 'c' }] } }, { iterations: 3 }),
+      act(5, 'proof', 'Submit Proof', 'completed', { submissionId: 's1' }),
+      act(6, 'boss', 'Evaluation + Boss Challenge', 'completed', {}, { scenarios: [1, 2, 3, 4, 5] }),
+    ],
+    attempts: 2, review: { verdict: 'approved', score: 78, rubric: { correctness: 4, clarity: 2, completeness: 3 }, passThreshold: 3, feedback: 'Good structure. Your key message is hard to find on slide 2. Add a clear headline.', ai: false },
+    boss: { best: 4, total: 5, attempts: 2 }, minutesSpent: 150, estMinutes: 120, goal: 'get_job', previous: null, generatedOn: '2026-11-29', ...over,
+  };
+}
+const perfect = (): LevelFacts => facts({
+  activities: [
+    act(1, 'briefing', 'Mission Briefing', 'completed', { choice: 1 }, { check: { answer: 1 } }),
+    act(2, 'learn', 'Learn', 'completed', { score: 100 }, { passPct: 60, quiz: quiz(5), lessons: [{ title: 'Audience first', body: 'x.' }] }),
+    act(3, 'explore', 'Explore', 'completed', { right: 3, attested: true }, { questions: quiz(3), passMin: 1 }),
+    act(4, 'build', 'Build: deck', 'completed', { brief: { iterations: [{}, {}, {}] } }, { iterations: 3 }),
+    act(5, 'proof', 'Submit Proof', 'completed', { submissionId: 's1' }),
+    act(6, 'boss', 'Evaluation + Boss Challenge', 'completed', {}, { scenarios: [1, 2, 3, 4, 5] }),
+  ],
+  attempts: 1, review: { verdict: 'approved', score: 95, rubric: { correctness: 5, clarity: 5, completeness: 4 }, passThreshold: 3, feedback: 'Excellent.', ai: true }, boss: { best: 5, total: 5, attempts: 1 }, minutesSpent: 100,
+});
+const lines = (p: ReturnType<typeof buildLevelPack>) => [...p.learned, ...p.missed.flatMap(m => [m.text, m.why]), ...p.improve.flatMap(i => [i.action, i.how]), ...p.lastTime.map(l => l.text), p.scenario];
+
+describe('level recall card', () => {
+  it('AC-3: a short, structured sheet: six-node strip, ring, and the three panels within the limits', () => {
+    const p = buildLevelPack(facts());
+    expect(p.title).toBe('Presentations · Level 1'); expect(p.subtitle).toMatch(/Framing the Story/);
+    expect(p.strip).toHaveLength(6); expect(p.ring).toEqual({ done: 6, total: 6 });
+    expect(p.learned.length).toBeGreaterThan(0); expect(p.learned.length).toBeLessThanOrEqual(5);
+    expect(p.missed.length).toBeLessThanOrEqual(4); expect(p.improve.length).toBeLessThanOrEqual(3);
+    for (const l of lines(p)) expect(l.length).toBeLessThanOrEqual(90);
+    expect(packWordCount(p)).toBeLessThanOrEqual(220);
+  });
+
+  it('AC-5: everything the learner missed shows with a reason, worst first, with an action for each', () => {
+    const p = buildLevelPack(facts());
+    const text = p.missed.map(m => `${m.text} ${m.why}`).join(' | ');
+    expect(text).toMatch(/clarity/i); expect(text).toMatch(/70%/); expect(text).toMatch(/1 of 3/); expect(text).toMatch(/4 of 5/);
+    expect(p.missed[0].text).toMatch(/clarity/i);          // a rubric dimension below the pass line comes first
+    expect(p.missed.find(m => /clarity/i.test(m.text))?.why).toMatch(/headline|slide 2|key message/i); // the reviewer's own words
+    expect(p.improve).toHaveLength(3);
+    expect(p.improve[0].action).toMatch(/clarity/i); expect(p.improve.every(i => i.how.length > 8)).toBe(true);
+    expect(p.strip.find(s => s.idx === 2)?.status).toBe('revisit'); expect(p.strip.find(s => s.idx === 1)?.status).toBe('solid');
+    expect(p.strip.find(s => s.idx === 4)?.status).toBe('solid');
+  });
+
+  it('AC-5: skipped work and extra attempts are missed too; a learner with no gaps is told so and gets stretch items', () => {
+    const skipped = facts(); skipped.activities[2] = act(3, 'explore', 'Explore', 'skipped', {});
+    expect(buildLevelPack(skipped).missed.map(m => m.text).join(' ')).toMatch(/skipped/i);
+    const p = buildLevelPack(perfect());
+    expect(p.missed).toEqual([]); expect(p.noGaps).toBe(true);
+    expect(p.improve.length).toBeGreaterThanOrEqual(1); expect(p.improve[0].action).toMatch(/portfolio|explain|stretch/i);
+    expect(p.learned.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('AC-5b: last time to this time compares the same measures, and is absent with no previous level', () => {
+    expect(buildLevelPack(facts()).lastTime).toEqual([]);
+    const prev = facts({ levelIdx: 0, review: { verdict: 'approved', score: 70, rubric: { correctness: 4, clarity: 2, completeness: 2 }, passThreshold: 3, feedback: '', ai: true } });
+    prev.activities[1] = act(2, 'learn', 'Learn', 'completed', { score: 60 }, { passPct: 60, quiz: quiz(5), lessons: [] });
+    const now = facts({ previous: prev, review: { verdict: 'approved', score: 90, rubric: { correctness: 4, clarity: 4, completeness: 2 }, passThreshold: 3, feedback: 'Good.', ai: true } });
+    now.activities[1] = act(2, 'learn', 'Learn', 'completed', { score: 90 }, { passPct: 60, quiz: quiz(5), lessons: [] });
+    const lt = buildLevelPack(now).lastTime;
+    expect(lt.find(l => /clarity/i.test(l.text))?.status).toBe('improved');
+    expect(lt.find(l => /completeness/i.test(l.text))?.status).toBe('still');
+    expect(lt.find(l => /quiz/i.test(l.text))?.status).toBe('improved');
+    expect(lt.length).toBeLessThanOrEqual(3);
+  });
+
+  it('AC-5c: the learner goal shows and shapes the stretch items', () => {
+    expect(buildLevelPack(facts()).goalLabel).toBe('Get a job');
+    expect(buildLevelPack({ ...perfect(), goal: 'upskill_at_work' }).improve[0].action).toMatch(/work/i);
+    expect(buildLevelPack({ ...perfect(), goal: null }).goalLabel).toBeNull();
+  });
+
+  it('describes where the learner is now, including a level not yet started', () => {
+    expect(buildLevelPack(facts()).scenario).toMatch(/approved/i);
+    const started = facts({ levelState: 'in_progress' }); started.activities = started.activities.map((a, i) => (i < 3 ? a : { ...a, state: i === 3 ? 'in_progress' : 'pending', data: {} }));
+    const sp = buildLevelPack(started); expect(sp.scenario).toMatch(/activity 4 of 6/i); expect(sp.scenario).toMatch(/Build/); expect(sp.ring).toEqual({ done: 3, total: 6 });
+    const fresh = facts({ levelState: 'available', review: null, boss: null, attempts: 0 }); fresh.activities = fresh.activities.map(a => ({ ...a, state: 'pending', data: {} }));
+    const fp = buildLevelPack(fresh); expect(fp.scenario).toMatch(/not started/i); expect(fp.missed).toEqual([]); expect(fp.ring.done).toBe(0);
+  });
+
+  it('check yourself: up to three recall questions from the level quiz, with answers', () => {
+    const p = buildLevelPack(facts());
+    expect(p.check.length).toBeGreaterThan(0); expect(p.check.length).toBeLessThanOrEqual(3);
+    expect(p.check[0].q).toMatch(/Question/); expect(p.check[0].a).toBe('right');
+  });
+});
+
+describe('activity recall card', () => {
+  it('AC-4: one activity: what I did, learned, missed, improve, and time against the estimate', () => {
+    const a = buildActivityPack(facts(), 2)!;
+    expect(a.title).toMatch(/Learn/); expect(a.status).toBe('revisit');
+    expect(a.did).toMatch(/70%/);
+    expect(a.missed.length).toBeGreaterThanOrEqual(1); expect(a.improve.length).toBeGreaterThanOrEqual(1);
+    expect(buildActivityPack(facts(), 4)!.learned.join(' ')).toMatch(/prompt/i);
+    expect(buildActivityPack(facts(), 99)).toBeNull();
+    for (const l of [...a.learned, ...a.missed.flatMap(m => [m.text, m.why]), ...a.improve.flatMap(i => [i.action, i.how])]) expect(l.length).toBeLessThanOrEqual(90);
+  });
+});
+
+async function pdfText(bytes: Uint8Array) {
+  const spec = 'pdfjs-dist/legacy/build/pdf.mjs';
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const pdfjs: any = await import(spec);
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true }).promise;
+  let text = '';
+  for (let n = 1; n <= doc.numPages; n++) { const tc = await (await doc.getPage(n)).getTextContent(); text += tc.items.map((i: { str: string }) => i.str).join(' ') + '\n'; }
+  return { pages: doc.numPages as number, text };
+}
+
+describe('recall card PDFs', () => {
+  it('AC-3: the level PDF is a real PDF of at most two pages with the three panels, and is short', async () => {
+    const bytes = await renderLevelPdf(buildLevelPack(facts()));
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
+    const { pages, text } = await pdfText(bytes);
+    expect(pages).toBeLessThanOrEqual(2);
+    for (const w of ['I LEARNED', 'I MISSED', 'IMPROVE NEXT TIME', 'Presentations', 'Roopa Manidi', 'Get a job', 'CHECK YOURSELF']) expect(text).toContain(w);
+    expect(text).toMatch(/clarity/i);
+    expect(text.length).toBeLessThan(2600);
+  });
+
+  it('AC-4: the activity PDF is one page', async () => {
+    const { pages, text } = await pdfText(await renderActivityPdf(buildActivityPack(facts(), 2)!, buildLevelPack(facts())));
+    expect(pages).toBe(1);
+    for (const w of ['I LEARNED', 'I MISSED', 'IMPROVE NEXT TIME', 'Learn']) expect(text).toContain(w);
+  });
+
+  it('a level with no gaps and one not yet started still render', async () => {
+    expect((await pdfText(await renderLevelPdf(buildLevelPack(perfect())))).text).toMatch(/no gaps/i);
+    const fresh = facts({ levelState: 'available', review: null, boss: null, attempts: 0 }); fresh.activities = fresh.activities.map(a => ({ ...a, state: 'pending', data: {} }));
+    expect((await pdfText(await renderLevelPdf(buildLevelPack(fresh)))).pages).toBeLessThanOrEqual(2);
+  });
+});
