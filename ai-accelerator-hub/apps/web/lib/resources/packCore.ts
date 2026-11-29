@@ -37,6 +37,12 @@ const firstIssue = (feedback: string): string => {
   return sentences.find(s => /\b(should|add|hard|missing|unclear|too|not|needs?|improve|slide|fix|lacks?|vague|confusing)\b/i.test(s)) ?? sentences[0] ?? '';
 };
 
+/** The questions a learner got wrong on their passing attempt (saved by the quiz since P1); empty for older records. */
+const wrongList = (d: Record<string, any>): number[] => (Array.isArray(d.wrong) ? d.wrong.filter((i: unknown) => Number.isInteger(i)) : []);
+const stemsOf = (qs: any[], wrong: number[]) => wrong.map(i => qs[i]?.q).filter((x): x is string => typeof x === 'string');
+const missedWhy = (stems: string[]) => cap(`Missed: ${stems[0]}${stems.length > 1 ? ` (+${stems.length - 1} more)` : ''}`);
+const redo = (n: number): Action => ({ action: `Redo the ${n} question${n === 1 ? '' : 's'} you missed`, how: 'Cover the options, answer from memory, then check' });
+
 type Assess = { status: Status; did: string; learned?: string; missed?: Missed & { sev: number; key: string }; improve?: Action };
 
 function assess(a: ActivityFact, f: LevelFacts): Assess {
@@ -52,14 +58,21 @@ function assess(a: ActivityFact, f: LevelFacts): Assess {
     case 'learn': {
       const score = Number(d.score), pass = Number(c.passPct) || 60;
       const titles: string[] = (c.lessons ?? []).map((l: any) => String(l.title));
+      const wrong = wrongList(d), stems = stemsOf(c.quiz ?? [], wrong), known = stems.length > 0;
       const did = Number.isFinite(score) ? `Quiz ${score}% (pass mark ${pass}%)` : 'Lessons done';
-      if (Number.isFinite(score) && score < 85) return { status: 'revisit', did, missed: { text: cap(`Quiz ${score}%`), why: cap(`Re-read: ${titles.slice(0, 2).join(', ') || 'the lessons'}`), sev: (100 - score) / 10, key: 'quiz' }, improve: { action: 'Retake the quiz after one re-read', how: 'Cover the notes and explain each lesson in your own words' } };
+      const low = Number.isFinite(score) && score < 85;
+      if (low || known) return {
+        status: low ? 'revisit' : 'done', did,
+        missed: { text: cap(known ? `Quiz ${score}%: ${wrong.length} wrong` : `Quiz ${score}%`), why: known ? missedWhy(stems) : cap(`Re-read: ${titles.slice(0, 2).join(', ') || 'the lessons'}`), sev: Math.max((100 - score) / 10, wrong.length), key: 'quiz' },
+        improve: known ? redo(wrong.length) : { action: 'Retake the quiz after one re-read', how: 'Cover the notes and explain each lesson in your own words' },
+      };
       return { status: score >= 90 ? 'solid' : 'done', did, learned: titles.length ? cap(`Learned: ${titles.slice(0, 3).join(', ')}`) : 'Finished the lessons' };
     }
     case 'explore': {
       const right = Number(d.right), total = (c.questions ?? []).length || right; const repo = c.repo?.fullName;
+      const wrong = wrongList(d), stems = stemsOf(c.questions ?? [], wrong), known = stems.length > 0;
       const did = Number.isFinite(right) ? `Code-reading ${right} of ${total}` : 'Explored a project';
-      if (Number.isFinite(right) && right < total) return { status: 'revisit', did, learned: right >= 1 ? cap(`Read a real project${repo ? ` (${repo})` : ''}`) : undefined, missed: { text: `Code-reading ${right} of ${total}`, why: cap(`Open ${repo ?? 'the repo'} again and trace one file`), sev: ((total - right) / total) * 4, key: 'explore' }, improve: { action: 'Trace one file in the repo again', how: 'Write what it does in one sentence, then redo the questions' } };
+      if (Number.isFinite(right) && right < total) return { status: 'revisit', did, learned: right >= 1 ? cap(`Read a real project${repo ? ` (${repo})` : ''}`) : undefined, missed: { text: known ? `Code-reading ${right} of ${total}: ${wrong.length} wrong` : `Code-reading ${right} of ${total}`, why: known ? missedWhy(stems) : cap(`Open ${repo ?? 'the repo'} again and trace one file`), sev: ((total - right) / total) * 4, key: 'explore' }, improve: known ? redo(wrong.length) : { action: 'Trace one file in the repo again', how: 'Write what it does in one sentence, then redo the questions' } };
       return { status: 'solid', did, learned: cap(`Read a real project${repo ? ` (${repo})` : ''}`) };
     }
     case 'build': {
@@ -133,8 +146,11 @@ export function buildLevelPack(f: LevelFacts): Pack {
   }
 
   const check = (() => {
-    const q: any[] = acts.find(a => a.kind === 'learn')?.cfg.quiz ?? acts.find(a => a.kind === 'explore')?.cfg.questions ?? [];
-    return q.slice(0, 3).filter(x => x && Array.isArray(x.options)).map(x => ({ q: cap(String(x.q)), a: cap(String(x.options[x.answer] ?? ''), 60) }));
+    const src = acts.find(a => a.kind === 'learn' && Array.isArray(a.cfg.quiz)) ?? acts.find(a => a.kind === 'explore' && Array.isArray(a.cfg.questions));
+    const q: any[] = src ? (src.kind === 'learn' ? src.cfg.quiz : src.cfg.questions) : [];
+    const wrong = src ? wrongList(src.data) : [];
+    const ordered = [...wrong.map(i => q[i]), ...q.filter((_, i) => !wrong.includes(i))].filter(x => x && Array.isArray(x.options)); // what you missed comes first
+    return ordered.slice(0, 3).map(x => ({ q: cap(String(x.q)), a: cap(String(x.options[x.answer] ?? ''), 60) }));
   })();
 
   const next = acts.find(a => a.state !== 'completed' && a.state !== 'skipped');

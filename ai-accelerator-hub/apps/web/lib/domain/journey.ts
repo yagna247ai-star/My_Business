@@ -142,7 +142,7 @@ export async function completeActivity(ctx: Ctx, code: string, idx: number, payl
     const wrong = cfg.quiz.map((q: AnyCfg, i: number) => (Number(answers[i]) === q.answer ? -1 : i)).filter((i: number) => i >= 0);
     const score = Math.round(((cfg.quiz.length - wrong.length) / cfg.quiz.length) * 100);
     if (score < cfg.passPct) return { passed: false, score, wrong, xp: 0 };
-    const r = await markComplete(ctx, st, act, { score });
+    const r = await markComplete(ctx, st, act, { score, wrong }); // docs/RESOURCES_MODULE_SPEC.md P1: the questions missed are kept so the Recall Card can name them
     return { passed: true, score, wrong, ...r };
   }
   if (cfg.kind === 'explore') {
@@ -152,7 +152,7 @@ export async function completeActivity(ctx: Ctx, code: string, idx: number, payl
     const right = cfg.questions.filter((q: AnyCfg, i: number) => Number(answers[i]) === q.answer).length;
     const wrong = cfg.questions.map((q: AnyCfg, i: number) => (Number(answers[i]) === q.answer ? -1 : i)).filter((i: number) => i >= 0);
     if (right < cfg.passMin) return { passed: false, right, wrong, xp: 0 };
-    const r = await markComplete(ctx, st, act, { right, attested: true });
+    const r = await markComplete(ctx, st, act, { right, attested: true, wrong });
     return { passed: true, right, wrong, ...r };
   }
   if (cfg.kind === 'build') {

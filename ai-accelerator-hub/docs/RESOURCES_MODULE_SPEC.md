@@ -147,7 +147,8 @@ No existing table changes. All are leaf tables except cards, so the identity mer
 | Phase | Delivers | Exit criteria |
 |---|---|---|
 | **P0 Recall sheets** (in build) | Resources page listing journeys and levels; six activities each with status, what I did, learned, missed, improve; **level Recall Card PDF** and **activity Recall Card PDF** (English, one page each); last time → this time; goal chip; Check yourself. No new tables. | Any level and any activity opens as a correct one-page visual PDF under the word limit; another learner's request is refused |
-| **P1 Cards and per-question memory** | Learning cards (extracted, reviewed in the Journey Builder); capture of which quiz questions were wrong; the learner's own "next time" actions, stored and tracked | Content team publishes cards for one journey; sheets show the exact questions missed |
+| **P1a Exact mistakes** (built) | The quiz and exploration endpoints save which questions were wrong (two lines in `journey.ts`); cards name them; Check yourself starts with them | Learner sees the exact questions missed |
+| **P1b Cards and own actions** | Learning cards (extracted, reviewed in the Journey Builder); capture of which quiz questions were wrong; the learner's own "next time" actions, stored and tracked | Content team publishes cards for one journey; sheets show the exact questions missed |
 | **P2 Personalisation** | Focus areas, mastery labels, practice from wrong answers, Go deeper matches | A learner with gaps sees different content from one without; reasons are shown |
 | **P3 Record and revisit** | Timeline, Learnings, Toolbox, spaced Revisit, Export, mentor sharing | Revisit used weekly (target to test) |
 | **P4 Languages and AI** | Hindi and Telugu PDFs; AI explanations and coach memory under governance; Open Badges and CLR export | Policy approval, consent flow, font proof |
@@ -176,6 +177,7 @@ Pack opens and PDF downloads per active learner; return visits to a level after 
 - [x] AC-5b: Given a previous level with missed items, when the next level's sheet is built, then "Last time → this time" marks each *improved*, *still open* or *new* by the same measure; with no previous level the section is absent.
 - [x] AC-5c: Given the learner's onboarding goal, when the sheet is built, then the goal shows in the header and the stretch wording follows it.
 - [x] AC-6: Given each activity, when the mastery label is computed, then it follows the stated rule (Not started, Done, Solid, Revisit).
+- [x] AC-14: (P1, built) Given a quiz or exploration result with wrong answers, when the quiz endpoint saves a pass, then the wrong question numbers are kept beside the score; the Recall Card names the questions missed, the action says how many to redo, Check yourself lists them first, and a pass with any wrong answer is not marked solid. Older records without the list behave as before. Only the passing attempt's mistakes are kept (failed attempts are not stored).
 - [ ] AC-7: (P1) Given a published learning card, when a sheet is built, then its outcomes and checks are used; a draft card never is.
 - [ ] AC-8: Given another learner's id or a guessed URL, when a pack or PDF is requested, then it is refused; responses are `private, no-store`.
 - [ ] AC-9: Given prompts or help text with secrets or personal numbers, when added to a pack, then they are redacted.

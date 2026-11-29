@@ -100,6 +100,46 @@ describe('level recall card', () => {
   });
 });
 
+describe('exact mistakes (P1)', () => {
+  const withWrong = (): LevelFacts => { const f = facts(); f.activities[1] = act(2, 'learn', 'Learn', 'completed', { score: 60, wrong: [1, 3] }, { passPct: 60, quiz: quiz(5), lessons: [{ title: 'Audience first', body: '' }] }); f.activities[2] = act(3, 'explore', 'Explore', 'completed', { right: 1, attested: true, wrong: [0, 2] }, { questions: quiz(3), passMin: 1, repo: { fullName: 'acme/slides' } }); return f; };
+
+  it('AC-14: the quiz names the questions that were wrong, and the action says how many to redo', () => {
+    const p = buildLevelPack(withWrong());
+    const quizMiss = p.missed.find(m => /^Quiz/.test(m.text))!;
+    expect(quizMiss.text).toBe('Quiz 60%: 2 wrong');
+    expect(quizMiss.why).toMatch(/Question 2 about classes/); expect(quizMiss.why).toMatch(/\+1 more/);
+    for (const m of p.missed) expect(m.why.length).toBeLessThanOrEqual(90);
+    const exploreMiss = p.missed.find(m => /^Code-reading/.test(m.text))!;
+    expect(exploreMiss.text).toBe('Code-reading 1 of 3: 2 wrong');
+    expect(p.improve.map(i => i.action).join(' | ')).toMatch(/Redo the 2 questions you missed/);
+  });
+
+  it('AC-14: a passing score with a wrong answer is still listed, and the activity is not marked solid', () => {
+    const f = facts(); f.activities[1] = act(2, 'learn', 'Learn', 'completed', { score: 90, wrong: [4] }, { passPct: 60, quiz: quiz(5), lessons: [] });
+    const p = buildLevelPack(f);
+    expect(p.strip.find(s => s.idx === 2)?.status).toBe('done');
+    expect(p.missed.map(m => m.text).join(' ')).toMatch(/Quiz 90%: 1 wrong/);
+    const clean = facts(); clean.activities[1] = act(2, 'learn', 'Learn', 'completed', { score: 100, wrong: [] }, { passPct: 60, quiz: quiz(5), lessons: [{ title: 'Audience first', body: '' }] });
+    expect(buildLevelPack(clean).strip.find(s => s.idx === 2)?.status).toBe('solid');
+  });
+
+  it('AC-14: Check yourself puts the questions the learner got wrong first', () => {
+    const p = buildLevelPack(withWrong());
+    expect(p.check).toHaveLength(3);
+    expect(p.check[0].q).toMatch(/Question 2/); expect(p.check[1].q).toMatch(/Question 4/); expect(p.check[2].q).toMatch(/Question 1/);
+  });
+
+  it('AC-14: older records without a wrong list behave as before', () => {
+    const p = buildLevelPack(facts());
+    expect(p.missed.find(m => /^Quiz/.test(m.text))?.text).toBe('Quiz 70%');
+  });
+
+  it('AC-14: the activity card shows the exact questions too', () => {
+    const a = buildActivityPack(withWrong(), 2)!;
+    expect(a.missed[0].why).toMatch(/Question 2/); expect(a.improve[0].action).toMatch(/Redo the 2 questions/);
+  });
+});
+
 describe('activity recall card', () => {
   it('AC-4: one activity: what I did, learned, missed, improve, and time against the estimate', () => {
     const a = buildActivityPack(facts(), 2)!;
