@@ -126,6 +126,9 @@
    "name": "talent"
   },
   {
+   "name": "tools"
+  },
+  {
    "name": "webhooks"
   }
  ],
@@ -10955,6 +10958,147 @@
          "skills",
          "openTo",
          "visibility"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/tools/profile-doctor": {
+   "post": {
+    "tags": [
+     "tools"
+    ],
+    "operationId": "post_v1_tools_profile_doctor",
+    "summary": "POST tools/profile-doctor",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/tools/profile-doctor/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "tools-doctor",
+     "max": 20,
+     "windowMs": 3600000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "resume": {
+          "type": "string",
+          "maxLength": 70000
+         },
+         "linkedin": {
+          "type": "string",
+          "maxLength": 70000
+         },
+         "targetRole": {
+          "type": "string",
+          "enum": [
+           "data",
+           "agents",
+           "genai",
+           "ml"
+          ]
+         },
+         "extraKeywords": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 40
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/tools/profile-site": {
+   "post": {
+    "tags": [
+     "tools"
+    ],
+    "operationId": "post_v1_tools_profile_site",
+    "summary": "POST tools/profile-site",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/tools/profile-site/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "tools-site",
+     "max": 30,
+     "windowMs": 3600000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "text": {
+          "type": "string",
+          "maxLength": 70000
+         },
+         "theme": {
+          "type": "string",
+          "enum": [
+           "clean",
+           "spotlight",
+           "compact"
+          ]
+         }
+        },
+        "required": [
+         "text",
+         "theme"
         ]
        }
       }
