@@ -1,6 +1,6 @@
 /** docs/REGISTRATION_REDESIGN_SPEC.md AC-1 to AC-4, AC-6: the course list rules on the sign-up page and the course chooser. Pure. */
 import { describe, it, expect } from 'vitest';
-import { buildCatalog, initialSlug, courseState, courseError, mergeCourses, categoryOf, categoriesIn, filterByCategory, familyLabel, type CourseOption } from '@/lib/domain/courseCatalogCore';
+import { buildCatalog, initialSlug, courseState, courseError, mergeCourses, categoryOf, categoriesIn, filterByCategory, familyLabel, MANDATORY_SLUGS, isRecommended, orderCourses, filterCounts, visibleDomains, type CourseOption } from '@/lib/domain/courseCatalogCore';
 import { forbidden } from '@/lib/server/errors';
 import { guarded } from '@/lib/server/page';
 import { NOT_ENROLLED_MESSAGE, notEnrolled } from '@/lib/domain/enrolmentErrors';
@@ -107,5 +107,51 @@ describe('filters (AC-11): Data Analytics and GenAI, and a domain filter per fam
     expect(familyLabel('data-analytics-domain')).toBe('Data Analytics by industry domain');
     expect(familyLabel('genai-domain')).toBe('GenAI by domain');
     expect(cat.general.map(x => x.slug)).toEqual(['ai-accelerator', 'data-analytics-journey']);
+  });
+});
+
+describe('what a new learner sees first (AC-12)', () => {
+  const ai = c('data-analytics-journey', { title: 'AI-Powered Data Analytics Journey' });
+  const gen = c('genai-career-accelerator', { title: 'GenAI Career Accelerator' });
+  const def = c('other-default', { title: 'Zeta', isDefault: true });
+  it('AI-Powered Data Analytics is always recommended, and so is the default', () => {
+    expect(isRecommended(ai)).toBe(true); expect(isRecommended(def)).toBe(true); expect(isRecommended(gen)).toBe(false);
+  });
+  it('orders recommended first (AI-Powered Data Analytics, then the default), then the rest by title', () => {
+    expect(orderCourses([gen, def, c('alpha', { title: 'Alpha' }), ai]).map(x => x.slug)).toEqual(['data-analytics-journey', 'other-default', 'alpha', 'genai-career-accelerator']);
+  });
+  it('does not change the list it is given', () => { const l = [gen, ai]; orderCourses(l); expect(l[0]).toBe(gen); });
+  it('counts what each filter would show; one entry per industry, however many tracks it has', () => {
+    const list = [ai, gen, dom('bank-hard', 'bank', 'Banking', 'hard'), dom('bank-easy', 'bank', 'Banking', 'easy'), dom('gov', 'gov', 'Government')];
+    expect(filterCounts(list)).toEqual({ all: 4, data: 3, genai: 1 });
+  });
+  it('shows the first few industries, always including the chosen one, until Show all', () => {
+    const groups = buildCatalog(Array.from({ length: 12 }, (_, i) => dom('d' + i, 'k' + String(i).padStart(2, '0'), 'Name ' + String(i).padStart(2, '0')))).domains;
+    expect(visibleDomains(groups, '')).toHaveLength(8);
+    expect(visibleDomains(groups, 'k11').map(d => d.key)).toContain('k11');
+    expect(visibleDomains(groups, 'k11')).toHaveLength(8);
+    expect(visibleDomains(groups, '', 8, true)).toHaveLength(12);
+    expect(visibleDomains(groups.slice(0, 5), '')).toHaveLength(5);
+  });
+});
+
+describe('the course chosen when sign-up opens (AC-12)', () => {
+  const ai = c('data-analytics-journey', { title: 'AI-Powered Data Analytics Journey' });
+  const gen = c('genai-career-accelerator', { title: 'GenAI Career Accelerator' });
+  const list = [dom('da-agriculture', 'agri', 'Agriculture'), gen, dom('da-bfsi', 'bfsi', 'Banking', 'hard'), ai];
+  it('is the AI-Powered Data Analytics course, even when nothing is marked default', () => expect(initialSlug(list, '')).toBe('data-analytics-journey'));
+  it('without it, a general course comes before any industry course', () => expect(initialSlug([dom('da-agriculture', 'agri', 'Agriculture'), gen], '')).toBe('genai-career-accelerator'));
+  it('with only industry courses, takes the first by name', () => expect(initialSlug([dom('b', 'b', 'Banking'), dom('a', 'a', 'Agriculture')], '')).toBe('a'));
+  it('keeps the learner pick when it is still listed', () => expect(initialSlug(list, 'da-bfsi')).toBe('da-bfsi'));
+});
+
+describe('mandatory course (AC-13)', () => {
+  it('the AI-Powered Data Analytics journey is mandatory, and is also the recommended one', () => {
+    expect(MANDATORY_SLUGS).toContain('data-analytics-journey');
+    expect(isRecommended(c('data-analytics-journey'))).toBe(true);
+  });
+  it('an institution that does not have it still gets it from the catalogue, ahead of everything else', () => {
+    const shared = [c('genai-career-accelerator', { title: 'GenAI Career Accelerator' }), c('data-analytics-journey', { title: 'AI-Powered Data Analytics Journey' })];
+    expect(orderCourses(mergeCourses([], shared)).map(x => x.slug)).toEqual(['data-analytics-journey', 'genai-career-accelerator']);
   });
 });

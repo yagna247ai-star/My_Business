@@ -12,7 +12,7 @@ import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/server/errors';
 import { audit, notify } from '@/lib/server/audit';
-import { mergeCourses } from './courseCatalogCore';
+import { mergeCourses, MANDATORY_SLUGS } from './courseCatalogCore';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -50,10 +50,11 @@ export function publicJourneyConfig(raw: string | null): { family: string; domai
     : null;
 }
 
-export async function registrationJourneys(db: Db, tenantId: string) {
+/** `alsoSlugs`: courses listed even while unpublished (the mandatory catalogue courses). They still need a Level 1. */
+export async function registrationJourneys(db: Db, tenantId: string, alsoSlugs: string[] = []) {
   const [tenant, journeys] = await Promise.all([
     db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } }),
-    db.journey.findMany({ where: { tenantId, isPublished: true, levels: { some: { idx: 1 } } }, select: { id: true, slug: true, title: true, description: true, isPublished: true, createdAt: true, config: true, _count: { select: { levels: true } }, levels: { select: { idx: true, title: true }, orderBy: { idx: 'asc' } } } }),
+    db.journey.findMany({ where: { tenantId, levels: { some: { idx: 1 } }, OR: [{ isPublished: true }, ...(alsoSlugs.length ? [{ slug: { in: alsoSlugs } }] : [])] }, select: { id: true, slug: true, title: true, description: true, isPublished: true, createdAt: true, config: true, _count: { select: { levels: true } }, levels: { select: { idx: true, title: true }, orderBy: { idx: 'asc' } } } }),
   ]);
   const slug = parseSettings(tenant?.settings).defaultJourneySlug;
   const def = pickDefaultJourney(journeys, typeof slug === 'string' ? slug : null);
@@ -155,10 +156,11 @@ async function catalogueTenantId(db: Db): Promise<string | null> {
 
 /** What a new learner of this institution can choose: its own published courses plus the shared catalogue. */
 export async function signupCourses(db: Db, tenantId: string): Promise<SignupCourse[]> {
-  const own = (await registrationJourneys(db, tenantId)).map(j => ({ ...j, fromTenantId: tenantId }));
   const cat = await catalogueTenantId(db);
+  // The catalogue institution lists the mandatory courses for its own learners too, even while it has not published them.
+  const own = (await registrationJourneys(db, tenantId, cat === tenantId ? MANDATORY_SLUGS : [])).map(j => ({ ...j, fromTenantId: tenantId }));
   if (!cat || cat === tenantId) return own;
-  const [shared, have] = await Promise.all([registrationJourneys(db, cat), db.journey.findMany({ where: { tenantId }, select: { slug: true } })]);
+  const [shared, have] = await Promise.all([registrationJourneys(db, cat, MANDATORY_SLUGS), db.journey.findMany({ where: { tenantId }, select: { slug: true } })]);
   return mergeCourses(own, shared.map(j => ({ ...j, fromTenantId: cat })), have.map(h => h.slug));
 }
 

@@ -581,5 +581,14 @@ main[data-wide="1"]{max-width:none !important}
 .course-outline .lvl-n{display:inline-block;min-width:30px;font-weight:700;font-size:12px;color:var(--gold-ink, #8a6a12)}
 .course-note{border:1px solid var(--border, #e6e2d8);border-radius:12px;padding:14px;font-size:14px;background:var(--surface-2, rgba(0,0,0,.03));outline:none}
 .course-filter{display:flex;gap:8px;flex-wrap:wrap}
-.course-filter .chip{padding:6px 14px;border:1.5px solid var(--border, #e6e2d8);border-radius:999px;background:var(--surface, #fff);font-size:13px;font-weight:600;cursor:pointer}
-.course-filter .chip.on{border-color:var(--gold, #E8B94F);background:color-mix(in srgb, var(--gold, #E8B94F) 22%, transparent)}
+.course-filter .chip,.course-applied .chip,.industry-chips .chip{padding:6px 14px;border:1.5px solid var(--border, #e6e2d8);border-radius:999px;background:var(--surface, #fff);font-size:13px;font-weight:600;cursor:pointer}
+.course-filter .chip.on,.course-applied .chip.on,.industry-chips .chip.on{border-color:var(--gold, #E8B94F);background:color-mix(in srgb, var(--gold, #E8B94F) 22%, transparent)}
+.course-filter .chip-n{margin-left:4px;font-weight:500;opacity:.7}
+.course-applied{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.course-applied .chip{padding:3px 10px;font-size:12px}
+.course-section{grid-column:1 / -1;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--text-2, #6b6b6b);margin:6px 0 -2px}
+.course-section-block{grid-column:1 / -1;display:grid;gap:8px}
+.course-card.featured{grid-column:1 / -1;background:linear-gradient(135deg,color-mix(in srgb, var(--gold, #E8B94F) 14%, var(--surface, #fff)),var(--surface, #fff));border-color:var(--gold, #E8B94F)}
+.industry-chips{display:flex;flex-wrap:wrap;gap:8px}
+.industry-chips .chip{padding:6px 12px;border:1.5px solid var(--border, #e6e2d8);border-radius:999px;background:var(--surface, #fff);font-size:13px;font-weight:600;cursor:pointer}
+.industry-chips .chip.more{border-style:dashed;background:transparent;color:var(--gold-ink, #8a6a12)}

@@ -38,10 +38,10 @@ export const categoryOf = (c: CourseOption): Category => c.config?.family === DO
 export const categoriesIn = (courses: CourseOption[]): Category[] => (['data', 'genai'] as Category[]).filter(k => courses.some(c => categoryOf(c) === k));
 export const filterByCategory = (courses: CourseOption[], cat: Category | 'all') => cat === 'all' ? courses : courses.filter(c => categoryOf(c) === cat);
 
-/** Keep the learner's pick if it is still listed; otherwise the default, otherwise the first. */
+/** Keep the learner's pick if it is still listed; otherwise the recommended general course, then any general course, then the first. */
 export function initialSlug(courses: CourseOption[], current: string): string {
   if (courses.some(c => c.slug === current)) return current;
-  return (courses.find(c => c.isDefault) ?? courses[0])?.slug ?? '';
+  return (orderCourses(buildCatalog(courses).general)[0] ?? orderCourses(courses)[0])?.slug ?? '';
 }
 
 export type CourseState = 'loading' | 'error' | 'empty' | 'ready';
@@ -73,4 +73,32 @@ export function mergeCourses<T extends { slug: string; title: string; isDefault:
   const have = new Set<string>([...ownSlugs, ...own.map(c => c.slug)]);
   const extra = shared.filter(c => !have.has(c.slug)).map(c => (own.length ? { ...c, isDefault: false } : c));
   return [...own, ...extra].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.title.localeCompare(b.title));
+}
+
+/* ───────── what a new learner sees first (docs/REGISTRATION_REDESIGN_SPEC.md §2c) ───────── */
+
+/** The course that is best for most learners: the institution's default, and always the AI-Powered Data Analytics journey. */
+export const RECOMMENDED_SLUGS = ['data-analytics-journey'];
+/** Courses every institution always gets from the catalogue, even while the catalogue institution has not published them. */
+export const MANDATORY_SLUGS = RECOMMENDED_SLUGS;
+export const isRecommended = (c: CourseOption) => c.isDefault || RECOMMENDED_SLUGS.includes(c.slug);
+
+/** Recommended first (in the order of RECOMMENDED_SLUGS, then the default), then the rest by title. */
+export function orderCourses(courses: CourseOption[]): CourseOption[] {
+  const rank = (c: CourseOption) => { const i = RECOMMENDED_SLUGS.indexOf(c.slug); return i >= 0 ? i : c.isDefault ? RECOMMENDED_SLUGS.length : RECOMMENDED_SLUGS.length + 1; };
+  return [...courses].sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
+}
+
+/** How many courses each filter would show, so a chip never leads to an empty page. Industry courses of one domain count once. */
+export function filterCounts(courses: CourseOption[]): Record<Category | 'all', number> {
+  const n = (list: CourseOption[]) => { const cat = buildCatalog(list); return cat.general.length + cat.domains.length; };
+  return { all: n(courses), data: n(filterByCategory(courses, 'data')), genai: n(filterByCategory(courses, 'genai')) };
+}
+
+/** Industries shown before "Show all": the first few by name, and always the chosen one. */
+export function visibleDomains(domains: DomainGroup[], chosenKey: string, limit = 8, showAll = false): DomainGroup[] {
+  if (showAll || domains.length <= limit) return domains;
+  const head = domains.slice(0, limit);
+  const picked = domains.find(d => d.key === chosenKey);
+  return picked && !head.includes(picked) ? [...head.slice(0, limit - 1), picked] : head;
 }

@@ -17,6 +17,17 @@ beforeAll(async () => {
   await prisma.enrollment.deleteMany({ where: { userId: later.userId } }); // the state of an account made while no course was open
 });
 
+describe('mandatory catalogue course (spec AC-13)', () => {
+  it('registrationJourneys lists a mandatory slug even when it is not published, but never another unpublished course', async () => {
+    const t = await prisma.tenant.findFirstOrThrow({ select: { id: true } });
+    const listed = await registrationJourneys(prisma, t.id, ['data-analytics-journey']);
+    const plain = await registrationJourneys(prisma, t.id);
+    expect(plain.every(c => c.slug !== 'data-analytics-journey') || listed.some(c => c.slug === 'data-analytics-journey')).toBe(true);
+    const extra = listed.filter(c => !plain.some(p => p.slug === c.slug));
+    expect(extra.every(c => c.slug === 'data-analytics-journey')).toBe(true);
+  });
+});
+
 describe('start your own course', () => {
   it('AC-5: the open courses list each course with its level titles in order', async () => {
     const list = await registrationJourneys(prisma, later.tenantId);

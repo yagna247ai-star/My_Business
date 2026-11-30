@@ -31,6 +31,28 @@ So there are two faults. The data fault (no published course in AIHUB) is fixed 
 5. **Filters (owner direction, 2026-11-30: "Data Analytics with a domain filter, GenAI with a filter, bring all filter-based journeys").** A row above the tiles filters by category: All courses, Data Analytics, GenAI (shown only when both exist). Each course family (today: Data Analytics by industry domain, with its Easy to Critical tracks) is one wide tile with a "Filter by domain" list. Any new family tagged with `config.family` and `config.domain` gets the same tile and filter with no code change. Today GenAI is one course, so its filter shows just that course until more GenAI courses are published or tagged.
 6. Catalogue changes made later by a Super Admin reach copies through the existing "Share" and day-material rules, not through this feature.
 
+## 2c. Filters designed for a new learner (owner direction, 2026-11-30)
+"Filters on top; AI-Powered Data Analytics comes first as recommended; then go by industry. Design it like Udemy: put yourself in my shoes."
+
+**Who is looking and what they want.** Someone who has just decided to join and has about a minute. They ask, in this order: *What is best for me? / Is it AI or Data? / Do you have my industry? / Can I start now?* The live catalogue has 24 courses (22 industry courses for 17 industries, plus GenAI Career Accelerator), so a flat list of 24 tiles buries the answer to the first question.
+
+**What Udemy and similar sites do** (help-centre pages and usability research; the sources were thin on counts and defaults): filters grouped by topic and level, results ordered by relevance, applied filters shown as removable chips so people know what they are looking at ([Udemy help](https://support.udemy.com/hc/articles/115012244007), [Baymard on applied filters and toolbars](https://baymard.com/learn/ecommerce-filter-ui), [NN/g on filters and sorting](https://www.nngroup.com/contents/self-paced-courses/filters-and-sorting-the-complete-design-guide/)). We take: filters on top, counts on each, applied chips with Clear, recommended first.
+
+**The design (top to bottom)**
+1. **Filter chips with counts:** `All courses 19 · Data Analytics 18 · GenAI 1`. A count is the number of courses shown (one per industry), so a chip never leads to an empty page. Shown only when both kinds exist.
+2. **"Showing N courses"** with the applied filters as removable chips (`Telecommunications ✕`) and **Clear filters**.
+3. **Recommended for you:** the AI-Powered Data Analytics Journey as a wide, highlighted tile with the Recommended badge, **pre-selected**, so a learner who wants "the best one" does nothing. (Also the institution's default, if one is set.)
+4. **More courses:** the other general courses (today GenAI Career Accelerator) as tiles.
+5. **Or go by your industry:** one wide tile, "Data Analytics by industry domain, 17 industries", with the industries as **chips** (first 8, always including the chosen one, then "Show all 17 industries"). Picking one shows that industry's problem, or its Easy to Critical track picker when it has tracks. Chips replace the old drop-down so every option is visible at a glance on a phone too.
+6. **About this course** (level list) stays under the tiles for whatever is chosen.
+
+**Rules:** recommended order is `RECOMMENDED_SLUGS` (the AI-Powered Data Analytics journey, slug `data-analytics-journey`), then the institution default, then the rest by title. The course chosen when the page opens is the recommended general course, never an industry course by accident. Filters never lose the learner's choice.
+
+**Finding (2026-11-30):** the live AIHUB list does not contain the AI-Powered Data Analytics journey (`data-analytics-journey`). It is not published (or not offered) in the catalogue institution. Until it is, the Recommended slot shows the next general course (GenAI Career Accelerator). Publish it in the catalogue institution (Settings, Journeys) to make it appear first.
+
+- [x] AC-13: **The AI-Powered Data Analytics journey is mandatory** (owner direction, 2026-11-30: "publishing it is the mandatory part"). It is always offered from the catalogue, even while the catalogue institution has not published it, as long as it has a Level 1: `registrationJourneys(…, MANDATORY_SLUGS)`. It stays first and pre-selected. No production data is changed; an institution's own hidden copy still wins. If the journey does not exist in the catalogue institution at all, it cannot appear and must be loaded there (the content seed). Level content that is still unpublished in the source is copied as it is.
+- [x] AC-12: `isRecommended`, `orderCourses`, `filterCounts`, `visibleDomains` and `initialSlug` behave as above (pure tests).
+
 ## 3. Rules
 - Course lists on the public sign-up route carry only public fields (title, description, level count, level titles, domain tag). No progress, no learners.
 - Self-start never changes someone who already has a course; it never starts an unpublished course; a Critical track needs the same rules tick as at sign-up.
