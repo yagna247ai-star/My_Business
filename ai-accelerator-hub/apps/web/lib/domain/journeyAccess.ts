@@ -155,13 +155,32 @@ async function catalogueTenantId(db: Db): Promise<string | null> {
 }
 
 /** What a new learner of this institution can choose: its own published courses plus the shared catalogue. */
-export async function signupCourses(db: Db, tenantId: string): Promise<SignupCourse[]> {
+async function baseSignupCourses(db: Db, tenantId: string): Promise<SignupCourse[]> {
   const cat = await catalogueTenantId(db);
   // The catalogue institution lists the mandatory courses for its own learners too, even while it has not published them.
   const own = (await registrationJourneys(db, tenantId, cat === tenantId ? MANDATORY_SLUGS : [])).map(j => ({ ...j, fromTenantId: tenantId }));
   if (!cat || cat === tenantId) return own;
   const [shared, have] = await Promise.all([registrationJourneys(db, cat, MANDATORY_SLUGS), db.journey.findMany({ where: { tenantId }, select: { slug: true } })]);
   return mergeCourses(own, shared.map(j => ({ ...j, fromTenantId: cat })), have.map(h => h.slug));
+}
+
+/**
+ * The list a new learner sees. On top of the institution's own courses and the catalogue, each mandatory course is added from
+ * whichever active institution has it published with a Level 1, so it appears even if the catalogue setting points elsewhere.
+ * An institution that already has a copy (published or hidden) keeps its own decision.
+ */
+export async function signupCourses(db: Db, tenantId: string): Promise<SignupCourse[]> {
+  const base = await baseSignupCourses(db, tenantId);
+  const missing = MANDATORY_SLUGS.filter(slug => !base.some(c => c.slug === slug));
+  if (!missing.length) return base;
+  const mine = new Set((await db.journey.findMany({ where: { tenantId, slug: { in: missing } }, select: { slug: true } })).map(j => j.slug));
+  const extra: SignupCourse[] = [];
+  for (const slug of missing.filter(s => !mine.has(s))) {
+    const src = await db.journey.findFirst({ where: { slug, isPublished: true, levels: { some: { idx: 1 } }, tenant: { status: 'active' } }, orderBy: { createdAt: 'asc' }, select: { tenantId: true } });
+    const c = src ? (await registrationJourneys(db, src.tenantId)).find(j => j.slug === slug) : undefined;
+    if (c && src) extra.push({ ...c, isDefault: false, fromTenantId: src.tenantId });
+  }
+  return extra.length ? [...base, ...extra].sort((x, y) => Number(y.isDefault) - Number(x.isDefault) || x.title.localeCompare(y.title)) : base;
 }
 
 /**

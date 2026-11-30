@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { register } from '@/lib/domain/account';
-import { registrationJourneys, openCoursesFor, startOwnCourse } from '@/lib/domain/journeyAccess';
+import { registrationJourneys, openCoursesFor, signupCourses, startOwnCourse } from '@/lib/domain/journeyAccess';
 
 const PW = 'Course-start-12345';
 const ctxFor = async (email: string): Promise<Ctx> => { const u = await prisma.user.findUniqueOrThrow({ where: { email } }); const m = await prisma.membership.findFirstOrThrow({ where: { userId: u.id } }); return { userId: u.id, email, name: u.name ?? '', tenantId: m.tenantId, tenantSlug: '', tenantName: '', role: 'learner', cohortId: null, superAdmin: false, perms: ['learn:self'] }; };
@@ -25,6 +25,16 @@ describe('mandatory catalogue course (spec AC-13)', () => {
     expect(plain.every(c => c.slug !== 'data-analytics-journey') || listed.some(c => c.slug === 'data-analytics-journey')).toBe(true);
     const extra = listed.filter(c => !plain.some(p => p.slug === c.slug));
     expect(extra.every(c => c.slug === 'data-analytics-journey')).toBe(true);
+  });
+});
+
+describe('mandatory course from any institution (spec AC-13)', () => {
+  it('signupCourses lists the mandatory course when any active institution has it published, unless the institution has its own copy', async () => {
+    const list = await signupCourses(prisma, later.tenantId);
+    const src = await prisma.journey.findFirst({ where: { slug: 'data-analytics-journey', isPublished: true, levels: { some: { idx: 1 } }, tenant: { status: 'active' } } });
+    const own = await prisma.journey.findUnique({ where: { tenantId_slug: { tenantId: later.tenantId, slug: 'data-analytics-journey' } } });
+    if (src && !own) expect(list.some(c => c.slug === 'data-analytics-journey')).toBe(true);
+    if (!src && !own) expect(list.some(c => c.slug === 'data-analytics-journey')).toBe(false);
   });
 });
 
