@@ -16,6 +16,7 @@ const BUTTON: Record<string, string> = { institution: 'Open institution', course
 export function SetupChecklist({ status, offerable, institution }: { status: Status; offerable: Offer[]; institution: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(''); const [msg, setMsg] = useState('');
+  const next = status.steps.find(s => s.id === status.next) ?? null; // the first step still to do
   const offer = async (slug: string, title: string) => {
     setBusy(slug); setMsg('');
     try { await api('/api/v1/settings/courses/offer', { body: { slug } }); setMsg(`${title} is now offered at ${institution}.`); router.refresh(); }
@@ -28,6 +29,8 @@ export function SetupChecklist({ status, offerable, institution }: { status: Sta
         <b>{status.doneCount} of {status.total} steps done</b>
         <progress value={status.doneCount} max={status.total} aria-label="Setup progress" style={{ flex: 1, minWidth: 120 }} />
         {status.ready && <span className="badge badge-gold">Ready for learners</span>}
+        {next ? <Link className="btn btn-gold btn-sm" href={next.href}>Next: {next.title} →</Link>
+          : <Link className="btn btn-gold btn-sm" href="/settings/cohorts">Setup complete · Share the batch link</Link>}
       </div>
       {msg && <p className="callout small" role="status">{msg}</p>}
       <ol className="stack gap-12" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -37,7 +40,7 @@ export function SetupChecklist({ status, offerable, institution }: { status: Sta
               <I size={20} aria-hidden="true" color={s.state === 'done' ? 'var(--success, #1a7f4b)' : undefined} />
               <h2 className="h4" style={{ margin: 0, flex: 1 }}>{s.n}. {s.title}</h2>
               <span className={`badge ${s.state === 'done' ? 'badge-success' : s.state === 'next' ? 'badge-gold' : ''}`}>{LABEL[s.state]}</span>
-              {s.state !== 'blocked' && <Link className="btn btn-outline btn-sm" href={s.href}>{BUTTON[s.id]}</Link>}
+              {s.state !== 'blocked' && <Link className={`btn btn-sm ${s.state === 'next' ? 'btn-gold' : 'btn-outline'}`} href={s.href}>{s.state === 'next' ? `${BUTTON[s.id]} →` : BUTTON[s.id]}</Link>}
             </div>
             <p className="small text-2" style={{ margin: 0 }}>{s.reason}</p>
             {s.id === 'courses' && s.state !== 'blocked' && offerable.length > 0 && (

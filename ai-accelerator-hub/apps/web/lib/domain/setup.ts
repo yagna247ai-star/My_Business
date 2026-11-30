@@ -6,6 +6,8 @@ import { forbidden, badRequest } from '@/lib/server/errors';
 import { audit } from '@/lib/server/audit';
 import { courseIn, parseSettings, signupCourses } from './journeyAccess';
 import type { SetupSnapshot } from './setupCore';
+import { isMandatory, MANDATORY_SLUGS, MANDATORY_TITLE } from './courseCatalogCore';
+import { explainCourse } from './courseWhyCore';
 
 const need = (ctx: Ctx) => { if (!hasPerm(ctx, 'institute:manage')) throw forbidden('Only an institution admin can open setup.'); };
 const STAFF = ['mentor', 'reviewer', 'instructor'];
@@ -49,4 +51,22 @@ export async function offerCourse(ctx: Ctx, slug: string) {
   await courseIn(ctx.tenantId, course, ctx.userId);
   await audit(prisma, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'journey.offered', resourceType: 'Journey', resourceId: course.id, after: { slug } });
   return { ok: true as const, already: false as const };
+}
+
+/** Super Admin: every journey that matches a mandatory course (by slug or title) in any institution, and why it is or is not offered. */
+export async function mandatoryCourseCheck(ctx: Ctx) {
+  if (!ctx.superAdmin) throw forbidden('Only a Super Admin can run this check.');
+  const rows = await prisma.journey.findMany({
+    where: { OR: [{ slug: { in: MANDATORY_SLUGS } }, { title: { contains: MANDATORY_TITLE, mode: 'insensitive' } }] },
+    select: { slug: true, title: true, isPublished: true, tenant: { select: { name: true, slug: true, status: true } }, levels: { select: { idx: true }, orderBy: { idx: 'asc' } } },
+    orderBy: { createdAt: 'asc' },
+  });
+  const catSlug = process.env.DEFAULT_TENANT_SLUG ?? null;
+  const cat = catSlug ? await prisma.tenant.findFirst({ where: { slug: catSlug }, select: { name: true, status: true } }) : null;
+  const listed = (await signupCourses(prisma, ctx.tenantId)).filter(isMandatory).map(c => c.slug);
+  return {
+    catalogue: { setting: catSlug, found: cat ? `${cat.name} (${cat.status})` : null },
+    listedHere: listed,
+    journeys: rows.map(r => ({ ...explainCourse({ slug: r.slug, title: r.title, tenantName: r.tenant.name, tenantSlug: r.tenant.slug, tenantStatus: r.tenant.status, published: r.isPublished, levelIdxs: r.levels.map(l => l.idx) }), slug: r.slug, title: r.title, institution: `${r.tenant.name} (${r.tenant.slug})`, levels: r.levels.length })),
+  };
 }
