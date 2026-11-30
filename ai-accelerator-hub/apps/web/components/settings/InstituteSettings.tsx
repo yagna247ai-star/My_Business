@@ -72,7 +72,7 @@ const bodyOf = (f: Form, superAdmin: boolean, creating = false) => ({
   ...(creating && f.adminEmail ? { adminEmail: f.adminEmail } : {}),
 });
 
-export function InstituteSettings({ mine, all, superAdmin }: { mine: Inst; all: Inst[] | null; superAdmin: boolean }) {
+export function InstituteSettings({ mine, all, superAdmin, progress = {} }: { mine: Inst; all: Inst[] | null; superAdmin: boolean; progress?: Record<string, { done: number; total: number; next: string | null }> }) {
   const own = useRun(); const list = useRun();
   const [f, setF] = useState<Form>(formOf(mine));
   const [edit, setEdit] = useState<(Form & { id: string; original: string | null; current: boolean }) | null>(null);
@@ -108,7 +108,7 @@ export function InstituteSettings({ mine, all, superAdmin }: { mine: Inst; all: 
       <div className="set-grid">{rows.map(r => (
         <article key={r.id} className="card card-pad stack gap-8" aria-labelledby={`i-${r.id}`} style={{ borderColor: r.current ? 'var(--primary)' : undefined }}>
           <div className="row gap-12" style={{ alignItems: 'center' }}><Logo url={r.logoUrl} name={r.name} /><div style={{ minWidth: 0 }}><h3 className="h4" id={`i-${r.id}`} style={{ margin: 0 }}>{r.name}</h3><span className="muted xs">{typeLabel(r.type)}{r.city ? ` · ${r.city}` : ''}</span></div></div>
-          <div className="row gap-6 wrap"><span className="badge badge-neutral">Code {r.code ?? '—'}</span><span className={`badge ${r.status === 'active' ? 'badge-success' : 'badge-warn'}`}>{r.status === 'active' ? 'Active' : 'Deactivated'}</span>{r.current && <span className="badge badge-info">You are here</span>}</div>
+          <div className="row gap-6 wrap"><span className="badge badge-neutral">Code {r.code ?? '—'}</span><span className={`badge ${r.status === 'active' ? 'badge-success' : 'badge-warn'}`}>{r.status === 'active' ? 'Active' : 'Deactivated'}</span>{r.current && <span className="badge badge-info">You are here</span>}{progress[r.id] && <span className={`badge ${progress[r.id].done === progress[r.id].total ? 'badge-success' : 'badge-warn'}`} title={progress[r.id].next ? `Next setup step: ${progress[r.id].next}` : 'Setup complete'}>Setup {progress[r.id].done}/{progress[r.id].total}</span>}</div>
           <p className="muted small" style={{ margin: 0 }}>{r.counts.members} members · {r.counts.cohorts} cohorts · {r.counts.journeys} journeys</p>
           <div className="row gap-6 wrap">
             {!r.current && r.status === 'active' && <button className="btn btn-primary btn-sm" type="button" disabled={list.busy} onClick={() => open(r.id)}><LogIn size={14} />Open</button>}

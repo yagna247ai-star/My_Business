@@ -78,7 +78,12 @@ export default function RegisterPage() {
   }, [journeyCode, reload]);
 
   // A batch link opens sign-up with its code filled in (docs/INSTITUTION_SETUP_WORKFLOW_SPEC.md §6).
-  useEffect(() => { const c = cleanJoinCode(new URLSearchParams(window.location.search).get('code')); if (c) { setF(p => ({ ...p, inviteCode: c })); setJourneyCode(c); } }, []);
+  const [inviteToken, setInviteToken] = useState('');
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search); const c = cleanJoinCode(q.get('code'));
+    if (c) { setF(p => ({ ...p, inviteCode: c })); setJourneyCode(c); }
+    const inv = q.get('invite'); if (inv) { setInviteToken(inv); const em = q.get('email'); if (em) setF(p => ({ ...p, email: em })); } // from an invitation email
+  }, []);
 
   const state = courseState(courses, failed);
   const age = youngestAge(f.birthYear);
@@ -113,7 +118,7 @@ export default function RegisterPage() {
       await api('/api/v1/register', {
         body: {
           name: f.name.trim(), email: f.email.trim(), password: f.password, birthYear: Number(f.birthYear),
-          inviteCode: f.inviteCode.trim(), guardianEmail: minor ? f.guardianEmail.trim() : '', journeySlug: f.journeySlug, acceptTerms: f.acceptTerms, trackAck: f.trackAck, confirmNewAccount: dupOk || undefined,
+          inviteCode: f.inviteCode.trim(), guardianEmail: minor ? f.guardianEmail.trim() : '', journeySlug: f.journeySlug, acceptTerms: f.acceptTerms, trackAck: f.trackAck, inviteToken: inviteToken || undefined, confirmNewAccount: dupOk || undefined,
         },
       });
       router.push(`/login?registered=1&email=${encodeURIComponent(f.email.trim())}`);

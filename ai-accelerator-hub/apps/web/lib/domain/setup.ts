@@ -5,7 +5,7 @@ import { hasPerm } from '@/lib/server/context';
 import { forbidden, badRequest } from '@/lib/server/errors';
 import { audit } from '@/lib/server/audit';
 import { courseIn, parseSettings, signupCourses } from './journeyAccess';
-import type { SetupSnapshot } from './setupCore';
+import { setupStatus, type SetupSnapshot } from './setupCore';
 import { isMandatory, MANDATORY_SLUGS, MANDATORY_TITLE } from './courseCatalogCore';
 import { explainCourse } from './courseWhyCore';
 
@@ -14,7 +14,22 @@ const STAFF = ['mentor', 'reviewer', 'instructor'];
 
 export async function setupSnapshot(ctx: Ctx): Promise<SetupSnapshot> {
   need(ctx);
-  const t = ctx.tenantId;
+  return snapshotFor(ctx.tenantId);
+}
+
+/** Every institution's setup progress, for the Super Admin's Institutions list. */
+export async function institutionProgress(ctx: Ctx): Promise<Record<string, { done: number; total: number; next: string | null }>> {
+  if (!ctx.superAdmin) throw forbidden('Only a Super Admin can see every institution.');
+  const ids = (await prisma.tenant.findMany({ select: { id: true } })).map(t => t.id);
+  const out: Record<string, { done: number; total: number; next: string | null }> = {};
+  for (const id of ids) {
+    const st = setupStatus(await snapshotFor(id));
+    out[id] = { done: st.doneCount, total: st.total, next: st.next ? st.steps.find(x => x.id === st.next)?.title ?? null : null };
+  }
+  return out;
+}
+
+async function snapshotFor(t: string): Promise<SetupSnapshot> {
   const [tenant, admins, staff, learners, journeys, cohorts, levelsTotal, levelsPublished] = await Promise.all([
     prisma.tenant.findUniqueOrThrow({ where: { id: t }, select: { code: true, type: true, settings: true } }),
     prisma.membership.count({ where: { tenantId: t, status: 'active', role: { code: 'tenant_admin' } } }),

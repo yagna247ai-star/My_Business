@@ -13,7 +13,7 @@ export type ImportRow = { line: number; name: string; email: string; role: Role;
 export type ImportError = { line: number; message: string };
 
 /** RFC 4180-style: quoted fields, doubled quotes, commas and newlines inside quotes, CRLF, BOM. */
-function csvRecords(text: string): string[][] {
+export function csvRecords(text: string): string[][] {
   const rows: string[][] = []; let row: string[] = []; let cell = ''; let q = false;
   const s = text.replace(/^﻿/, '');
   for (let i = 0; i < s.length; i++) {

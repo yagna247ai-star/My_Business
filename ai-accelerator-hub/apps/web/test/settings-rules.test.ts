@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { slugify, SLUG_RE, passwordProblem, mergeInstituteProfile, pickInstituteProfile, memberActionProblem, isAssignable, instituteDeleteProblem, cohortDatesProblem, cleanSkills } from '@/lib/domain/settingsRules';
+import { slugify, SLUG_RE, passwordProblem, mergeInstituteProfile, pickInstituteProfile, memberActionProblem, isAssignable, instituteDeleteProblem, cohortDatesProblem, cleanSkills, lastAdminProblem, readMentorIds, cleanMentorIds } from '@/lib/domain/settingsRules';
 import { can, MATRIX } from '@/lib/server/rbac';
 
 describe('slugify', () => {
@@ -88,5 +88,32 @@ describe('admin privileges for Settings', () => {
   });
   it('learners and other staff cannot manage the institute', () => {
     for (const r of ['learner', 'program_mgr', 'instructor', 'mentor', 'reviewer', 'team_lead', 'finance', 'support']) expect(can(r, 'institute:manage')).toBe(false);
+  });
+});
+
+describe('the last Institution Admin of an institution', () => {
+  const one = { targetRole: 'tenant_admin', admins: 1 };
+  it('cannot be demoted, suspended or removed', () => {
+    for (const change of ['role', 'suspend', 'remove'] as const) expect(lastAdminProblem({ ...one, change })).toMatch(/last .*admin/i);
+  });
+  it('can be changed when another admin remains', () => {
+    for (const change of ['role', 'suspend', 'remove'] as const) expect(lastAdminProblem({ targetRole: 'tenant_admin', admins: 2, change })).toBeNull();
+  });
+  it('keeping the admin role, or changing anyone who is not an admin, is never a problem', () => {
+    expect(lastAdminProblem({ ...one, change: 'none' })).toBeNull();
+    expect(lastAdminProblem({ targetRole: 'mentor', admins: 1, change: 'remove' })).toBeNull();
+  });
+});
+
+describe('mentors saved on a cohort', () => {
+  it('reads the stored list safely', () => {
+    expect(readMentorIds('["a","b"]')).toEqual(['a', 'b']);
+    expect(readMentorIds(null)).toEqual([]); expect(readMentorIds('not json')).toEqual([]); expect(readMentorIds('{"a":1}')).toEqual([]);
+    expect(readMentorIds('["a",3,"a",""]')).toEqual(['a']);
+  });
+  it('keeps only staff of this institution, once each, at most 10', () => {
+    expect(cleanMentorIds(['m1', 'x', 'm1', 'm2'], new Set(['m1', 'm2']))).toEqual({ ids: ['m1', 'm2'], rejected: ['x'] });
+    const many = Array.from({ length: 12 }, (_, i) => `m${i}`);
+    expect(cleanMentorIds(many, new Set(many)).ids).toHaveLength(10);
   });
 });

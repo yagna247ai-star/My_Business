@@ -11,7 +11,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { badRequest, notConfigured, notFound, tooMany, AppError } from '@/lib/server/errors';
-import { rateLimit } from '@/lib/server/http';
+import { rateLimitShared } from '@/lib/server/http';
 import { getProfile } from '@/lib/domain/profile';
 import { childStatus, CHILD_COACH_RULES } from '@/lib/domain/childSafety';
 import { AGENTS, buildGuide, type OS } from '@/lib/domain/setupGuide';
@@ -89,7 +89,7 @@ export async function history(ctx: Ctx, assistantCode: string) {
 export async function ask(ctx: Ctx, input: { assistantCode: string; message: string; context?: { levelCode?: string; activityIdx?: number; day?: number; lab?: { runId: string; stepId: string } } }) {
   const msg = input.message?.trim(); if (!msg) throw badRequest('Type a question first.');
   if (msg.length > 4000) throw badRequest('Keep questions under 4,000 characters.');
-  rateLimit(`ai:${ctx.userId}`, 8, 60_000); // burst limit per learner
+  await rateLimitShared(`ai:${ctx.userId}`, 8, 60_000); // burst limit per learner
   const assistant = await prisma.aiAssistant.findUnique({ where: { code: input.assistantCode } });
   if (!assistant || (assistant.tenantId && assistant.tenantId !== ctx.tenantId)) throw notFound('Unknown assistant.');
   // Validate Agent Lab context before any credit is spent (own run only).

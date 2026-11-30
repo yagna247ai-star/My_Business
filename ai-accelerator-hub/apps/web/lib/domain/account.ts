@@ -12,6 +12,8 @@ import { signupSlug } from './joinCodeCore';
 import { courseIn, defaultJourney, enrollInJourney, publicJourneyConfig, signupCourses } from './journeyAccess';
 import { areaSchema, DEFAULT_AREA } from './areas';
 import { assertNoDuplicate, recordPrimaryEmail } from './identity';
+import { inviteProblem } from './invitationCore';
+import { invitationByToken, invitationForSignup } from './invitations';
 
 export const registerSchema = z.object({
   name: z.string({ error: 'Enter your name.' }).trim().min(2, 'Enter your full name.').max(100, 'Keep your name under 100 characters.'),
@@ -25,6 +27,8 @@ export const registerSchema = z.object({
   acceptTerms: z.literal(true, { error: 'Accept the terms and privacy notice to continue.' }),
   // Critical tracks only: the learner confirms the Critical track rules (safety, privacy and ethics) before the track opens.
   trackAck: z.boolean().optional(),
+  // The link from an invitation email: it brings the person to the institution that invited them, with the role it names.
+  inviteToken: z.string().trim().max(80).optional().or(z.literal('')),
   // Set after the person sees "You may already have an account" and says it is someone else (docs/IDENTITY_DEDUP_RESEARCH.md).
   confirmNewAccount: z.boolean().optional(),
 }).refine(v => !v.guardianEmail || v.guardianEmail !== v.email, { path: ['guardianEmail'], error: 'Use your parent or guardian’s email, not your own.' });
@@ -69,11 +73,23 @@ export async function register(input: z.infer<typeof registerSchema>) {
   if (minor && !input.guardianEmail) throw badRequest('Learners under 18 need a parent or guardian email for consent.', { guardianEmail: 'Required for learners under 18.' });
   await assertNoDuplicate({ name: input.name, email: input.email }, { confirmedNew: input.confirmNewAccount }); // docs/IDENTITY_DEDUP_SPEC.md: same mailbox or same person, no second account
 
-  const { tenantId, cohortId } = await registrationTenant(input.inviteCode);
+  const base = await registrationTenant(input.inviteCode);
+  // An invitation for this email (by its link, or found by email in the institution being joined) sets the role and the cohort. Adults only.
+  let invite = null as Awaited<ReturnType<typeof invitationForSignup>>;
+  if (!minor) {
+    const byToken = input.inviteToken ? await invitationByToken(input.inviteToken) : null;
+    if (byToken && !inviteProblem(byToken, input.email, new Date())) invite = byToken;
+    else invite = await invitationForSignup(base.tenantId, input.email);
+  }
+  const tenantId = invite?.tenantId ?? base.tenantId;
+  const cohortId = invite ? invite.cohortId ?? (invite.tenantId === base.tenantId ? base.cohortId : null) : base.cohortId;
+  const asAdmin = invite?.role === 'tenant_admin';
   // The learner's chosen course: one published in this institution or in the shared catalogue; otherwise the institution's default.
   let journey: { id: string; slug?: string; title?: string; fromTenantId: string } | null;
-  const batch = await cohortCourseFor(tenantId, cohortId); // a cohort's own course wins over any choice (spec AC-5)
-  if (batch) {
+  const batch = asAdmin ? null : await cohortCourseFor(tenantId, cohortId); // a cohort's own course wins over any choice (spec AC-5)
+  if (asAdmin) {
+    journey = null; // an invited admin runs the institution; they pick a course later if they want one
+  } else if (batch) {
     if (publicJourneyConfig(batch.config)?.track === 'critical' && !input.trackAck) throw badRequest('Confirm the Critical track rules to start the Critical track.', { trackAck: 'Tick the box to confirm the rules for the Critical track.' });
     journey = { id: batch.id, slug: batch.slug, title: batch.title, fromTenantId: tenantId };
   } else if (signupSlug(null, input.journeySlug ?? '')) {
@@ -87,7 +103,7 @@ export async function register(input: z.infer<typeof registerSchema>) {
   }
   const fromCatalogue = !!journey && journey.fromTenantId !== tenantId; // copied into this institution right after the account exists
   const l1 = journey ? await prisma.level.findFirst({ where: { journeyId: journey.id, idx: 1 } }) : null;
-  const learner = await prisma.role.findUniqueOrThrow({ where: { code: 'learner' } });
+  const learner = await prisma.role.findUniqueOrThrow({ where: { code: invite?.role === 'tenant_admin' ? 'tenant_admin' : 'learner' } });
   const hash = await bcrypt.hash(input.password, 11);
 
   const created = await prisma.$transaction(async tx => {
@@ -99,6 +115,10 @@ export async function register(input: z.infer<typeof registerSchema>) {
     await tx.entitlement.create({ data: { tenantId, userId: user.id, feature: 'ai_credits', remaining: 40 } });
     if (journey && l1 && !fromCatalogue) await enrollInJourney(tx, { tenantId, userId: user.id, journeyId: journey.id, cohortId });
     await audit(tx, { tenantId, actorUserId: user.id, action: 'user.registered', resourceType: 'User', resourceId: user.id, after: { viaInvite: !!cohortId, minor } });
+    if (invite) {
+      await tx.invitation.update({ where: { id: invite.id }, data: { usedAt: new Date() } });
+      await audit(tx, { tenantId, actorUserId: user.id, action: 'invitation.used', resourceType: 'Invitation', resourceId: invite.id, after: { role: invite.role, cohortId } });
+    }
     await notify(tx, tenantId, user.id, 'welcome', { title: 'Welcome to AI Accelerator Hub', body: !l1 ? 'Your account is ready. Choose your course to begin.' : minor ? 'Guardian consent is pending. Learning is open now; community features unlock once your guardian approves.' : `Start with Level 1 — ${l1.title}.`, href: l1 ? `/levels/${l1.code}` : '/levels', tone: 'gold' });
     return { userId: user.id, minor, guardianConsent: minor ? 'pending' : 'not_required' };
   }, { maxWait: 10_000, timeout: 15_000 }).catch((e: unknown) => {

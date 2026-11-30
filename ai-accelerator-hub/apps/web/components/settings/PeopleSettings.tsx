@@ -6,7 +6,7 @@
  */
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { Eye, KeyRound, Pencil, Send, UserPlus } from 'lucide-react';
+import { Eye, KeyRound, Pencil, Send, ShieldPlus, UserPlus } from 'lucide-react';
 import { api } from '@/lib/client/api';
 import { ConfirmDelete, Field, Modal, useRun } from './ui';
 import { AreaPicker } from './AreaPicker';
@@ -27,7 +27,7 @@ function makePassword() {
 }
 
 export function PeopleSettings({ rows, roles, cohorts, meId, canManage, journeys, initialFilter = 'all', isSuper = false, institutions = [] }: {
-  rows: Row[]; roles: Opt[]; cohorts: { id: string; name: string }[]; meId: string; canManage: boolean; isSuper?: boolean; institutions?: { id: string; name: string; code: string | null }[];
+  rows: Row[]; roles: Opt[]; cohorts: { id: string; name: string; journeyId?: string | null; courseTitle?: string | null }[]; meId: string; canManage: boolean; isSuper?: boolean; institutions?: { id: string; name: string; code: string | null }[];
   /** Published journeys; set only for a Super Admin, who may move people between journeys. */
   journeys: { id: string; title: string }[] | null; initialFilter?: 'all' | 'attention';
 }) {
@@ -40,6 +40,7 @@ export function PeopleSettings({ rows, roles, cohorts, meId, canManage, journeys
   const [adult, setAdult] = useState<{ row: Row; method: string; note: string } | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setSel(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const cohortById = useMemo(() => new Map(cohorts.map(c => [c.id, c])), [cohorts]);
   const cohortName = useMemo(() => new Map(cohorts.map(c => [c.id, c.name])), [cohorts]);
   const attention = rows.filter(x => x.risk?.needsAttention);
   const list = (tab === 'attention' ? attention : rows).filter(x => (!q || `${x.name ?? ''} ${x.email}`.toLowerCase().includes(q.toLowerCase())) && (!role || x.role === role) && (!status || x.status === status));
@@ -86,6 +87,7 @@ export function PeopleSettings({ rows, roles, cohorts, meId, canManage, journeys
           <Link className="btn btn-soft btn-sm" href={`/settings/people/${x.userId}`} title="View profile" aria-label={`View profile of ${who(x)}`}><Eye size={14} /></Link>
           {x.risk && <button className="btn btn-soft btn-sm" type="button" title="Send a nudge" aria-label={`Nudge ${who(x)}`} onClick={() => setNudging({ row: x, text: `Hi ${x.name?.split(' ')[0] || ''}, we miss you! Even 15 minutes on your next activity keeps your momentum. Need help? Ask your mentor or the coach.` })}><Send size={14} /></button>}
           {canManage && !locked(x) && <>
+            {x.role !== 'tenant_admin' && x.status === 'active' && <button className="btn btn-soft btn-sm" type="button" title="Make co-admin: they get the same powers as an Institution Admin" aria-label={`Make ${who(x)} a co-admin`} disabled={r.busy} onClick={() => { if (window.confirm(`Make ${who(x)} a co-admin? They will be able to manage this institution like you.`)) r.run(() => api(`/api/v1/settings/people/${x.userId}`, { method: 'PATCH', body: { role: 'tenant_admin' } }), `${who(x)} is now a co-admin.`); }}><ShieldPlus size={14} /></button>}
             <PasswordButton userId={x.userId} name={who(x)} isSuper={isSuper} />
             <button className="btn btn-outline btn-sm" type="button" title="Edit" aria-label={`Edit ${who(x)}`} onClick={() => setEdit({ userId: x.userId, name: x.name ?? '', area: x.area ?? DEFAULT_AREA, role: x.role, status: x.status, cohortId: x.cohortId ?? '', journeyId: x.journey?.id ?? '', originalJourneyId: x.journey?.id ?? '' })}><Pencil size={14} /></button>
             <ConfirmDelete label={`Remove ${who(x)}`} confirmText="Remove" disabled={r.busy} onConfirm={() => r.run(() => api(`/api/v1/settings/people/${x.userId}`, { method: 'DELETE' }), `${who(x)} removed from the institute. Their account still exists.`)} />
@@ -132,6 +134,7 @@ export function PeopleSettings({ rows, roles, cohorts, meId, canManage, journeys
           <Field label="Email" error={r.fieldErrs.email}><input className="input" type="email" required value={add.email} onChange={e => setAdd({ ...add, email: e.target.value })} /></Field>
           <Field label="Role" error={r.fieldErrs.role}><select className="select" value={add.role} onChange={e => setAdd({ ...add, role: e.target.value })}>{roles.map(o => <option key={o.code} value={o.code}>{o.label}</option>)}</select></Field>
           <Field label="Cohort" error={r.fieldErrs.cohortId}><select className="select" value={add.cohortId} onChange={e => setAdd({ ...add, cohortId: e.target.value })}><option value="">No cohort</option>{cohorts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+        {add.role === 'learner' && add.cohortId && <p className="small text-2" role="status">Course: <b>{cohortById.get(add.cohortId)?.courseTitle ?? 'this cohort has no course yet, so they get the default course'}</b></p>}
           <Field label="Starting password" error={r.fieldErrs.password} hint="Only used if this email has no account yet. 10+ characters with a letter and a number." full>
             <span className="row gap-8"><input className="input" required minLength={10} maxLength={200} value={add.password} onChange={e => setAdd({ ...add, password: e.target.value })} style={{ fontFamily: 'var(--font-mono)' }} /><button className="btn btn-soft btn-sm" type="button" onClick={() => setAdd({ ...add, password: makePassword() })}><KeyRound size={14} />New</button></span>
           </Field>
@@ -154,7 +157,7 @@ export function PeopleSettings({ rows, roles, cohorts, meId, canManage, journeys
         <Field label="Full name" error={r.fieldErrs.name}><input className="input" required minLength={2} maxLength={100} value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} /></Field>
         <Field label="Area" hint="District or city in Telangana or Andhra Pradesh. Used for area crowns and ranks."><AreaPicker value={edit.area} label="Area" onChange={v => setEdit({ ...edit, area: v })} /></Field>
         <Field label="Role"><select className="select" value={edit.role} onChange={e => setEdit({ ...edit, role: e.target.value })}>{roles.map(o => <option key={o.code} value={o.code}>{o.label}</option>)}</select></Field>
-        <Field label="Cohort"><select className="select" value={edit.cohortId} onChange={e => setEdit({ ...edit, cohortId: e.target.value })}><option value="">No cohort</option>{cohorts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+        <Field label="Cohort"><select className="select" value={edit.cohortId} onChange={e => { const c = cohortById.get(e.target.value); setEdit({ ...edit, cohortId: e.target.value, journeyId: journeys && c?.journeyId && journeys.some(j => j.id === c.journeyId) ? c.journeyId : edit.journeyId }); }}><option value="">No cohort</option>{cohorts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         {journeys && <Field label="Journey" hint="Super Admin only. Their progress on the old journey is kept and comes back if they are moved back."><select className="select" value={edit.journeyId} onChange={e => setEdit({ ...edit, journeyId: e.target.value })}>{!edit.originalJourneyId && <option value="">Not enrolled</option>}{edit.originalJourneyId && !journeys.some(j => j.id === edit.originalJourneyId) && <option value={edit.originalJourneyId}>Current journey (unpublished)</option>}{journeys.map(j => <option key={j.id} value={j.id}>{j.title}</option>)}</select></Field>}
         <Field label="Status" hint="Suspended people can't sign in to this institute."><select className="select" value={edit.status} onChange={e => setEdit({ ...edit, status: e.target.value })}><option value="active">Active</option><option value="suspended">Suspended</option></select></Field>
         <div className="actions"><button className="btn btn-text" type="button" onClick={() => setEdit(null)}>Cancel</button><button className="btn btn-primary" type="submit" disabled={r.busy}>Save changes</button></div>

@@ -57,6 +57,24 @@ export function memberActionProblem(a: { actorId: string; targetId: string; targ
   return null;
 }
 
+/** An institution must always keep one Institution Admin: the last one cannot be demoted, suspended or removed. */
+export function lastAdminProblem(a: { targetRole: string; admins: number; change: 'role' | 'suspend' | 'remove' | 'none' }): string | null {
+  if (a.targetRole !== 'tenant_admin' || a.change === 'none' || a.admins > 1) return null;
+  return 'This is the last Institution Admin. Make someone else an admin first, so the institution is never left without one.';
+}
+
+/** Mentors saved on a cohort are stored as a JSON array of user ids; reading never throws. */
+export function readMentorIds(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try { const v = JSON.parse(raw); return Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x !== ''))] : []; } catch { return []; }
+}
+/** Keep only people who really are staff of this institution (`allowed`), once each, at most 10. */
+export function cleanMentorIds(ids: string[], allowed: Set<string>): { ids: string[]; rejected: string[] } {
+  const out: string[] = []; const rejected: string[] = [];
+  for (const id of ids) { if (!allowed.has(id)) { rejected.push(id); continue; } if (!out.includes(id) && out.length < 10) out.push(id); }
+  return { ids: out, rejected };
+}
+
 export const isAssignable = (r: string): r is Role => (ASSIGNABLE as string[]).includes(r);
 
 /** An institution may be permanently deleted only when nothing lives in it; otherwise deactivate it. */

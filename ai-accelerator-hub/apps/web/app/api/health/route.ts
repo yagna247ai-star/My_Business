@@ -25,7 +25,7 @@ export async function GET() {
     checks.neo4j = { status: "disabled", reason: "NEO4J_URI not set — Prisma-only fallback (see NEO4J_GUIDE.md)" };
   }
   // Redis (check if URL set, but not required for health)
-  checks.redis = process.env.REDIS_URL ? { status: "configured" } : { status: "fallback", reason: "in-memory (dev only)" };
+  checks.redis = (process.env.REDIS_URL || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL) ? { status: "configured" } : { status: "fallback", reason: "in-memory (dev only)" };
   // Overall
   const ok = (checks.db as { status: string }).status === "ok";
   return NextResponse.json({ status: ok ? "ok" : "degraded", version: "1.0.0", checks, timestamp: new Date().toISOString() }, { status: ok ? 200 : 503 });

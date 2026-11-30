@@ -132,9 +132,9 @@ Three ways in, one form, always ending in a course:
 - [x] AC-5: Registering with a cohort code that has a course enrols the learner in that course, ignores a different chosen course, and shows no course choice; a cohort without a course shows the choice.
 - [x] AC-6: `/register?code=X` fills the code, loads the courses for it, and shows "You are joining {institution} · {cohort}".
 - [x] AC-7: Only one cohort create form exists; the other screen links to it.
-- [~] AC-8: The Setup page is hidden from learners and mentors, and a Super Admin sees each institution's progress on the Institutions list.
-- [ ] AC-9a: An admin invitation by email, a co-admin assigned in People, and a person who registers then is promoted all give the same Institution Admin membership; an invitation only works for its own email, expires after 14 days, can be withdrawn, and the last admin of an institution cannot be removed. (P2)
-- [ ] AC-9b: A bulk add previews valid, duplicate and already-member rows, creates invitations only for valid rows, binds them to the chosen cohort, and creates no account and sends no password. (P2)
+- [x] AC-8: The Setup page is hidden from learners and mentors, and a Super Admin sees each institution's progress on the Institutions list.
+- [x] AC-9a: An admin invitation by email, a co-admin assigned in People, and a person who registers then is promoted all give the same Institution Admin membership; an invitation only works for its own email, expires after 14 days, can be withdrawn, and the last admin of an institution cannot be removed. (P2)
+- [x] AC-9b: A bulk add previews valid, duplicate and already-member rows, creates invitations only for valid rows, binds them to the chosen cohort, and creates no account and sends no password. (P2)
 - [ ] AC-9 (needs a database run): A new institution with an admin, one offered default course and one cohort with a course shows every step Done or optional, and a test sign-up through its batch link opens Level 1.
 
 ## 10b. Phase 1 build notes
@@ -158,3 +158,14 @@ Three ways in, one form, always ending in a course:
 - **Course copies drift.** Each institution holds its own copy; catalogue edits reach copies only through the existing share rules. Mitigation: the Content step shows the copy's source and last sync, and the Super Admin keeps using "Share".
 - **Level-code clashes** when copying a course into an institution that already has the same codes in another course (`cloneJourney` refuses, by design). Mitigation: the offer step shows the clash message and the fix ("rename that level") instead of failing quietly.
 - **Merging the two cohort screens** touches working features. Mitigation: keep both routes; the old one links to the new form until P1 is verified.
+
+## Phase 2 as built
+
+- **Make co-admin** in People (one click, same Institution Admin role), and the **last admin guard**: the last Institution Admin cannot be demoted, suspended or removed (`lastAdminProblem`).
+- **Invitations** (`Invitation` table, migration 0031, additive): invite by email as Institution Admin or learner; accept on `/invite/<token>` (signed in with the same email) or at sign-up (the link brings the email, institution and role). Withdraw, resend (new 14 days), copy link. Email goes out through SMTP when it is set up; otherwise the admin copies the link.
+- **Bulk add** from a pasted list or CSV with a preview (valid, duplicate, already a member, already invited, unknown cohort). Only valid rows become invitations, bound to the cohort and so to its course. No account is made and no password is sent.
+- **A learner added to a cohort** joins that cohort's course (else the default).
+- **Mentors saved on cohorts** (`mentorIds`); **link and QR per cohort**; **Setup n/6 chip** on the Institutions list.
+- **Enterprise gaps with code ready, switched on by settings:** Redis rate limits over REST (`UPSTASH_REDIS_REST_URL`/`_TOKEN` or `KV_REST_API_URL`/`_TOKEN`, in-memory fallback), and server error reports to Sentry (`SENTRY_DSN`).
+- **Setup:** a missing owner admin is a recommendation, not a blocker.
+- **Not built:** session-to-level mapping (F5, second half); the invitation flow has not been run against a real database (the DB tests need a disposable Postgres).

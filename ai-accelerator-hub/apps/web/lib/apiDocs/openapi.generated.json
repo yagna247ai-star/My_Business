@@ -66,6 +66,9 @@
    "name": "help"
   },
   {
+   "name": "invitations"
+  },
+  {
    "name": "journey"
   },
   {
@@ -5700,6 +5703,46 @@
     }
    }
   },
+  "/api/v1/invitations/accept": {
+   "post": {
+    "tags": [
+     "invitations"
+    ],
+    "operationId": "post_v1_invitations_accept",
+    "summary": "POST invitations/accept",
+    "description": "**Who may call it:** Public.\n\nSource: `apps/web/app/api/v1/invitations/accept/route.ts`",
+    "security": [],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "token": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 80
+         }
+        },
+        "required": [
+         "token"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/journey": {
    "get": {
     "tags": [
@@ -8508,6 +8551,18 @@
          "trackAck": {
           "type": "boolean"
          },
+         "inviteToken": {
+          "anyOf": [
+           {
+            "type": "string",
+            "maxLength": 80
+           },
+           {
+            "type": "string",
+            "const": ""
+           }
+          ]
+         },
          "confirmNewAccount": {
           "type": "boolean"
          }
@@ -8956,6 +9011,14 @@
            }
           ]
          },
+         "mentorIds": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 40
+          }
+         },
          "regenerateInvite": {
           "type": "boolean"
          }
@@ -9114,6 +9177,14 @@
             "type": "null"
            }
           ]
+         },
+         "mentorIds": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 40
+          }
          }
         },
         "required": [
@@ -10035,6 +10106,244 @@
         },
         "required": [
          "name"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/invitations/{id}": {
+   "post": {
+    "tags": [
+     "settings"
+    ],
+    "operationId": "post_v1_settings_invitations_id",
+    "summary": "POST settings/invitations/{id}",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/settings/invitations/[id]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "settings"
+    ],
+    "operationId": "delete_v1_settings_invitations_id",
+    "summary": "DELETE settings/invitations/{id}",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/settings/invitations/[id]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    }
+   }
+  },
+  "/api/v1/settings/invitations/bulk": {
+   "post": {
+    "tags": [
+     "settings"
+    ],
+    "operationId": "post_v1_settings_invitations_bulk",
+    "summary": "POST settings/invitations/bulk",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/settings/invitations/bulk/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "text": {
+          "type": "string",
+          "maxLength": 200000
+         },
+         "cohortId": {
+          "anyOf": [
+           {
+            "type": "string",
+            "maxLength": 40
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "confirm": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "text"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/invitations": {
+   "get": {
+    "tags": [
+     "settings"
+    ],
+    "operationId": "get_v1_settings_invitations",
+    "summary": "GET settings/invitations",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/settings/invitations/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "settings"
+    ],
+    "operationId": "post_v1_settings_invitations",
+    "summary": "POST settings/invitations",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/settings/invitations/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "maxLength": 254
+         },
+         "name": {
+          "type": "string",
+          "maxLength": 100
+         },
+         "role": {
+          "type": "string",
+          "enum": [
+           "tenant_admin",
+           "learner"
+          ]
+         },
+         "cohortId": {
+          "anyOf": [
+           {
+            "type": "string",
+            "maxLength": 40
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "required": [
+         "email"
         ]
        }
       }

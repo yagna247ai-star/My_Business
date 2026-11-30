@@ -24,7 +24,7 @@ import { DEFAULT_CODE, INSTITUTION_TYPES, codeProblem, normaliseCode, suggestCod
 import { audit, notify } from '@/lib/server/audit';
 import { defaultJourney, enrollInJourney, parseSettings } from './journeyAccess';
 import {
-  SLUG_RE, slugify, passwordProblem, mergeInstituteProfile, pickInstituteProfile, memberActionProblem, isAssignable,
+  SLUG_RE, slugify, passwordProblem, mergeInstituteProfile, pickInstituteProfile, memberActionProblem, isAssignable, lastAdminProblem, readMentorIds, cleanMentorIds,
   instituteDeleteProblem, cohortDatesProblem, cleanSkills, PLANS, INSTITUTE_STATUSES, OPPORTUNITY_KINDS,
   type InstituteProfile,
 } from './settingsRules';
@@ -178,7 +178,11 @@ export async function createPerson(ctx: Ctx, input: { name: string; email: strin
     if (p) throw badRequest(`Starting password: ${p}`, { password: p });
     hash = await bcrypt.hash(input.password!, 11);
   }
-  const journey = input.role === 'learner' ? await defaultJourney(prisma, ctx.tenantId) : null;
+  // A learner added to a cohort joins that cohort's course (when it is published with a Level 1); otherwise the default course.
+  const cohortJourney = input.role === 'learner' && cohortId
+    ? await prisma.journey.findFirst({ where: { tenantId: ctx.tenantId, isPublished: true, levels: { some: { idx: 1 } }, cohorts: { some: { id: cohortId } } }, select: { id: true } })
+    : null;
+  const journey = input.role === 'learner' ? (cohortJourney ?? await defaultJourney(prisma, ctx.tenantId)) : null;
   return prisma.$transaction(async tx => {
     const user = existing ?? await tx.user.create({ data: { email, name, passwordHash: hash, emailVerified: false } });
     if (!existing) await recordPrimaryEmail(tx, user.id, email);
@@ -203,6 +207,10 @@ export async function updatePerson(ctx: Ctx, userId: string, input: { name?: str
   if (!m) throw notFound('Member not found in this institution.');
   const problem = memberActionProblem({ actorId: ctx.userId, targetId: userId, targetRole: m.role.code });
   if (problem) throw forbidden(problem);
+  const adminCount = m.role.code === 'tenant_admin' ? await prisma.membership.count({ where: { tenantId: ctx.tenantId, status: 'active', role: { code: 'tenant_admin' } } }) : 0;
+  const losing = (input.role !== undefined && input.role !== m.role.code) ? 'role' : (input.status === 'suspended' && m.status !== 'suspended') ? 'suspend' : 'none';
+  const lastProblem = lastAdminProblem({ targetRole: m.role.code, admins: m.status === 'active' ? adminCount : adminCount + 1, change: losing });
+  if (lastProblem) throw conflict(lastProblem);
   const data: { roleId?: string; status?: string; cohortId?: string | null } = {};
   let newRole: string | undefined;
   if (input.role !== undefined && input.role !== m.role.code) {
@@ -231,6 +239,9 @@ export async function removePerson(ctx: Ctx, userId: string) {
   if (!m) throw notFound('Member not found in this institution.');
   const problem = memberActionProblem({ actorId: ctx.userId, targetId: userId, targetRole: m.role.code });
   if (problem) throw forbidden(problem);
+  const admins = m.role.code === 'tenant_admin' ? await prisma.membership.count({ where: { tenantId: ctx.tenantId, status: 'active', role: { code: 'tenant_admin' } } }) : 0;
+  const last = lastAdminProblem({ targetRole: m.role.code, admins: m.status === 'active' ? admins : admins + 1, change: 'remove' });
+  if (last) throw conflict(last);
   await prisma.$transaction(async tx => {
     await tx.membership.delete({ where: { id: m.id } });
     await tx.enrollment.updateMany({ where: { tenantId: ctx.tenantId, userId, state: 'active' }, data: { state: 'paused' } });
@@ -245,7 +256,7 @@ export async function listCohortsAdmin(ctx: Ctx) {
   need(hasPerm(ctx, 'cohort:read'));
   const cs = await prisma.cohort.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { createdAt: 'desc' }, include: { journey: { select: { title: true } }, _count: { select: { enrollments: true, teams: true } } } });
   const manage = hasPerm(ctx, 'cohort:manage');
-  return cs.map(c => ({ id: c.id, name: c.name, slug: c.slug, startDate: c.startDate, endDate: c.endDate, maxSize: c.maxSize, inviteCode: manage ? c.inviteCode : null, learners: c._count.enrollments, teams: c._count.teams, createdAt: c.createdAt, journeyId: c.journeyId, courseTitle: c.journey?.title ?? null }));
+  return cs.map(c => ({ id: c.id, name: c.name, slug: c.slug, startDate: c.startDate, endDate: c.endDate, maxSize: c.maxSize, inviteCode: manage ? c.inviteCode : null, learners: c._count.enrollments, teams: c._count.teams, createdAt: c.createdAt, journeyId: c.journeyId, courseTitle: c.journey?.title ?? null, mentorIds: readMentorIds(c.mentorIds) }));
 }
 
 const newInviteCode = (tenantSlug: string) => `${tenantSlug.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'HUB'}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
@@ -271,8 +282,19 @@ async function cohortCourse(ctx: Ctx, journeyId: string | null | undefined, requ
   return null;
 }
 
-export async function createCohortAdmin(ctx: Ctx, input: { name: string; startDate?: string | null; endDate?: string | null; maxSize?: number | null; journeyId?: string | null }) {
+/** The mentors of a cohort: active mentors, reviewers or instructors of this institution only. */
+async function cohortMentors(ctx: Ctx, ids: string[] | undefined): Promise<string | undefined> {
+  if (ids === undefined) return undefined;
+  const staff = await prisma.membership.findMany({ where: { tenantId: ctx.tenantId, status: 'active', userId: { in: ids }, role: { code: { in: STAFF_ROLES } } }, select: { userId: true } });
+  const { ids: ok, rejected } = cleanMentorIds(ids, new Set(staff.map(x => x.userId)));
+  if (rejected.length) throw badRequest('Mentors must be mentors, reviewers or instructors of this institution.', { mentorIds: 'Choose from the list.' });
+  return JSON.stringify(ok);
+}
+const STAFF_ROLES = ['mentor', 'reviewer', 'instructor'];
+
+export async function createCohortAdmin(ctx: Ctx, input: { name: string; startDate?: string | null; endDate?: string | null; maxSize?: number | null; journeyId?: string | null; mentorIds?: string[] }) {
   need(hasPerm(ctx, 'cohort:manage'));
+  const mentorIds = await cohortMentors(ctx, input.mentorIds);
   const name = input.name.trim(); if (name.length < 3) throw badRequest('Cohort name needs at least 3 characters.', { name: 'At least 3 characters.' });
   const dp = cohortDatesProblem(input.startDate, input.endDate); if (dp) throw badRequest(dp);
   const maxSize = cohortSize(input.maxSize);
@@ -281,18 +303,19 @@ export async function createCohortAdmin(ctx: Ctx, input: { name: string; startDa
   if (await prisma.cohort.findUnique({ where: { tenantId_slug: { tenantId: ctx.tenantId, slug } } })) throw conflict('A cohort with that name already exists.');
   const schedule = { weekly: { mondayToFriday: 'Preparation missions', saturday: 'Live workshop', sunday: '4-hour hackathon' }, sessions: [], submissionWindowDays: 7 };
   return prisma.$transaction(async tx => {
-    const c = await tx.cohort.create({ data: { tenantId: ctx.tenantId, name: name.slice(0, 120), slug, inviteCode: newInviteCode(ctx.tenantSlug), startDate: input.startDate ? new Date(input.startDate) : null, endDate: input.endDate ? new Date(input.endDate) : null, maxSize: maxSize ?? null, journeyId: journeyId ?? null, schedule: JSON.stringify(schedule) } });
+    const c = await tx.cohort.create({ data: { tenantId: ctx.tenantId, name: name.slice(0, 120), slug, inviteCode: newInviteCode(ctx.tenantSlug), startDate: input.startDate ? new Date(input.startDate) : null, endDate: input.endDate ? new Date(input.endDate) : null, maxSize: maxSize ?? null, journeyId: journeyId ?? null, mentorIds: mentorIds ?? null, schedule: JSON.stringify(schedule) } });
     await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'cohort.created', resourceType: 'Cohort', resourceId: c.id, after: { name, journeyId: journeyId ?? null } });
     if (ctx.superAdmin) await shareCohortTx(tx, ctx, c.id); // docs/INSTITUTION_SHARING_SPEC.md AC-4
     return { id: c.id, inviteCode: c.inviteCode };
   }, { timeout: 30_000, maxWait: 10_000 });
 }
 
-export async function updateCohortAdmin(ctx: Ctx, id: string, input: { name?: string; startDate?: string | null; endDate?: string | null; maxSize?: number | null; regenerateInvite?: boolean; journeyId?: string | null }) {
+export async function updateCohortAdmin(ctx: Ctx, id: string, input: { name?: string; startDate?: string | null; endDate?: string | null; maxSize?: number | null; regenerateInvite?: boolean; journeyId?: string | null; mentorIds?: string[] }) {
   need(hasPerm(ctx, 'cohort:manage'));
   const c = await prisma.cohort.findFirst({ where: { id, tenantId: ctx.tenantId } });
   if (!c) throw notFound('Cohort not found.');
-  const data: { name?: string; slug?: string; startDate?: Date | null; endDate?: Date | null; maxSize?: number | null; inviteCode?: string; journeyId?: string | null } = {};
+  const data: { name?: string; slug?: string; startDate?: Date | null; endDate?: Date | null; maxSize?: number | null; inviteCode?: string; journeyId?: string | null; mentorIds?: string } = {};
+  { const m = await cohortMentors(ctx, input.mentorIds); if (m !== undefined && m !== (c.mentorIds ?? '[]')) data.mentorIds = m; }
   if (input.name !== undefined && input.name.trim() !== c.name) {
     const name = input.name.trim(); if (name.length < 3) throw badRequest('Cohort name needs at least 3 characters.', { name: 'At least 3 characters.' });
     const slug = slugify(name, 'cohort');

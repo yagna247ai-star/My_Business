@@ -5,6 +5,8 @@ import { listMembers } from '@/lib/domain/admin';
 import { learnersAtRisk } from '@/lib/domain/insights';
 import { journeyAccessOverview } from '@/lib/domain/journeyAccess';
 import { ASSIGNABLE, ROLE_LABEL } from '@/lib/server/rbac';
+import { listInvitations } from '@/lib/domain/invitations';
+import { InvitationsPanel } from '@/components/settings/InvitationsPanel';
 import { PeopleSettings } from '@/components/settings/PeopleSettings';
 import { DuplicatesPanel } from '@/components/settings/PeopleAdminTools';
 
@@ -18,7 +20,7 @@ async function People({ searchParams }: { searchParams: Promise<{ filter?: strin
   const [members, risk, cohorts, journeys] = await Promise.all([
     listMembers(ctx),
     learnersAtRisk(ctx),
-    prisma.cohort.findMany({ where: { tenantId: ctx.tenantId }, select: { id: true, name: true }, orderBy: { createdAt: 'desc' } }),
+    prisma.cohort.findMany({ where: { tenantId: ctx.tenantId }, select: { id: true, name: true, journeyId: true, journey: { select: { title: true } } }, orderBy: { createdAt: 'desc' } }).then(cs => cs.map(c => ({ id: c.id, name: c.name, journeyId: c.journeyId, courseTitle: c.journey?.title ?? null }))),
     ctx.superAdmin ? journeyAccessOverview(ctx) : Promise.resolve(null),
   ]);
   const byId = new Map(risk.map(r => [r.userId, r]));
@@ -40,6 +42,7 @@ async function People({ searchParams }: { searchParams: Promise<{ filter?: strin
         journeys={journeys ? journeys.filter(j => j.published).map(j => ({ id: j.id, title: j.title })) : null}
         initialFilter={filter === 'attention' ? 'attention' : 'all'}
       />
+      {canManage && <InvitationsPanel invites={JSON.parse(JSON.stringify(await listInvitations(ctx)))} cohorts={cohorts.map(c => ({ id: c.id, name: c.name }))} />}
       {canManage && <DuplicatesPanel isSuper={ctx.superAdmin} />}
     </div>
   </>);
