@@ -1,4 +1,5 @@
 /** Institution administration: cohorts, invite codes, members/roles, nudges, audit log. Tenant-scoped. */
+import { sessionLevelProblem } from './contentReadinessCore';
 import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
@@ -36,14 +37,18 @@ export async function createCohort(ctx: Ctx, input: { name: string; startDate?: 
   }, { timeout: 30_000, maxWait: 10_000 });
 }
 
-export async function addSession(ctx: Ctx, cohortId: string, s: { title: string; kind: 'workshop' | 'hackathon' | 'office_hours'; startsAt: string; durationMin: number; liveLink?: string | null }) {
+export async function addSession(ctx: Ctx, cohortId: string, s: { title: string; kind: 'workshop' | 'hackathon' | 'office_hours'; startsAt: string; durationMin: number; liveLink?: string | null; levelIdx?: number }) {
   if (!hasPerm(ctx, 'cohort:manage') && !hasPerm(ctx, 'content:manage')) throw forbidden();
   const c = await prisma.cohort.findFirst({ where: { id: cohortId, tenantId: ctx.tenantId } }); if (!c) throw notFound('Cohort not found.');
   if (Number.isNaN(Date.parse(s.startsAt))) throw badRequest('Give a valid start time.');
+  // A session is tied to a level of the cohort's course (docs/INSTITUTION_SETUP_WORKFLOW_SPEC.md F5); Level 1 when none is given.
+  const levelIdx = s.levelIdx ?? 1;
+  const courseLevels = c.journeyId ? await prisma.level.count({ where: { journeyId: c.journeyId } }) : 0;
+  const levelProblem = sessionLevelProblem(levelIdx, courseLevels); if (levelProblem) throw badRequest(levelProblem, { levelIdx: levelProblem });
   if (s.liveLink && !/^https:\/\/[^\s]+$/.test(s.liveLink)) throw badRequest('Live link must be an https URL.');
   const sched = c.schedule ? JSON.parse(c.schedule) : { sessions: [] };
-  sched.sessions = [...(sched.sessions || []), { levelIdx: 1, kind: s.kind, title: s.title.trim(), startsAt: new Date(s.startsAt).toISOString(), durationMin: s.durationMin, liveLink: s.liveLink || null, recordingUrl: null }].sort((a: { startsAt: string }, b: { startsAt: string }) => a.startsAt.localeCompare(b.startsAt));
-  const one = { levelIdx: 1, kind: s.kind, title: s.title.trim(), startsAt: new Date(s.startsAt).toISOString(), durationMin: s.durationMin, liveLink: s.liveLink || null, recordingUrl: null };
+  sched.sessions = [...(sched.sessions || []), { levelIdx, kind: s.kind, title: s.title.trim(), startsAt: new Date(s.startsAt).toISOString(), durationMin: s.durationMin, liveLink: s.liveLink || null, recordingUrl: null }].sort((a: { startsAt: string }, b: { startsAt: string }) => a.startsAt.localeCompare(b.startsAt));
+  const one = { levelIdx, kind: s.kind, title: s.title.trim(), startsAt: new Date(s.startsAt).toISOString(), durationMin: s.durationMin, liveLink: s.liveLink || null, recordingUrl: null };
   // AC-7: a Super Admin's session goes to every copy of a shared cohort
   const targets = c.groupId && ctx.superAdmin ? await copiesOf(prisma, c.groupId) : [{ id: c.id, tenantId: c.tenantId, schedule: c.schedule }];
   await prisma.$transaction(async tx => {

@@ -8,6 +8,7 @@ import { courseIn, parseSettings, signupCourses } from './journeyAccess';
 import { setupStatus, type SetupSnapshot } from './setupCore';
 import { isMandatory, MANDATORY_SLUGS, MANDATORY_TITLE } from './courseCatalogCore';
 import { explainCourse } from './courseWhyCore';
+import { courseReadiness, type Readiness } from './contentReadinessCore';
 
 const need = (ctx: Ctx) => { if (!hasPerm(ctx, 'institute:manage')) throw forbidden('Only an institution admin can open setup.'); };
 const STAFF = ['mentor', 'reviewer', 'instructor'];
@@ -84,4 +85,16 @@ export async function mandatoryCourseCheck(ctx: Ctx) {
     listedHere: listed,
     journeys: rows.map(r => ({ ...explainCourse({ slug: r.slug, title: r.title, tenantName: r.tenant.name, tenantSlug: r.tenant.slug, tenantStatus: r.tenant.status, published: r.isPublished, levelIdxs: r.levels.map(l => l.idx) }), slug: r.slug, title: r.title, institution: `${r.tenant.name} (${r.tenant.slug})`, levels: r.levels.length })),
   };
+}
+
+/** Per published course: are its levels published and built, and how many days have materials (step 4 of the checklist). */
+export async function contentReadiness(ctx: Ctx): Promise<({ id: string; title: string } & Readiness)[]> {
+  need(ctx);
+  const journeys = await prisma.journey.findMany({ where: { tenantId: ctx.tenantId, isPublished: true }, orderBy: { title: 'asc' }, select: { id: true, title: true,
+    levels: { orderBy: { idx: 'asc' }, select: { idx: true, title: true, isPublished: true, _count: { select: { activities: true } }, contents: { select: { id: true } } } } } });
+  const ids = journeys.flatMap(j => j.levels.flatMap(l => l.contents.map(c => c.id)));
+  const withMaterial = new Set((ids.length ? await prisma.dayMaterial.groupBy({ by: ['contentId'], where: { contentId: { in: ids } } }) : []).map(m => m.contentId));
+  return journeys.map(j => ({ id: j.id, title: j.title, ...courseReadiness(j.levels.map(l => ({
+    idx: l.idx, title: `Level ${l.idx}`, published: l.isPublished, activities: l._count.activities, days: l.contents.length, daysWithMaterial: l.contents.filter(c => withMaterial.has(c.id)).length,
+  }))) }));
 }

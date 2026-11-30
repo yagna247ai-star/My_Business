@@ -168,4 +168,5 @@ Three ways in, one form, always ending in a course:
 - **Mentors saved on cohorts** (`mentorIds`); **link and QR per cohort**; **Setup n/6 chip** on the Institutions list.
 - **Enterprise gaps with code ready, switched on by settings:** Redis rate limits over REST (`UPSTASH_REDIS_REST_URL`/`_TOKEN` or `KV_REST_API_URL`/`_TOKEN`, in-memory fallback), and server error reports to Sentry (`SENTRY_DSN`).
 - **Setup:** a missing owner admin is a recommendation, not a blocker.
-- **Not built:** session-to-level mapping (F5, second half); the invitation flow has not been run against a real database (the DB tests need a disposable Postgres).
+- **Phase 3 built:** a **content readiness table** on Setup (per course: levels published, levels with activities, days with materials, gaps named; ready when every level is published and has activities), and **session-to-level mapping** (a session is tied to a level of the cohort's course, validated against it).
+- **Not built:** the invitation flow has not been run against a real database (the DB tests need a disposable Postgres).
