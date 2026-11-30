@@ -23,7 +23,7 @@ const ORDER: StepId[] = ['institution', 'courses', 'cohorts', 'content', 'people
 export function setupStatus(s: SetupSnapshot): { steps: Step[]; ready: boolean; doneCount: number; total: number; next: StepId | null } {
   const raw: Record<StepId, { state: 'done' | 'next' | 'optional'; reason: string }> = {
     institution: !s.institution.hasCode ? { state: 'next', reason: 'Give the institution a registration code.' }
-      : !s.institution.hasAdmin ? { state: 'next', reason: 'Name an owner admin. Invite them by email, or promote someone who has registered.' }
+      : !s.institution.hasAdmin ? { state: 'optional', reason: 'Recommended: name an owner admin. Invite them by email, or promote someone who has registered. You can carry on without one.' }
       : { state: 'done', reason: 'Code and owner admin are set.' },
     courses: s.courses.offered === 0 ? { state: 'next', reason: 'No course is offered yet, so learners have nothing to choose. Offer one from the catalogue or build your own.' }
       : s.courses.withLevel1 === 0 ? { state: 'next', reason: 'None of the offered courses has a Level 1 yet, so nobody can start. Add Level 1.' }
@@ -51,8 +51,8 @@ export function setupStatus(s: SetupSnapshot): { steps: Step[]; ready: boolean; 
       continue;
     }
     // Courses need the institution; everything after courses needs a course. People and content wait for courses only.
-    const dep: StepId | null = id === 'courses' ? (steps[0].state === 'done' ? null : 'institution') : id === 'institution' ? null : (steps[1].state === 'done' ? null : 'courses');
-    if (dep) { steps.push({ ...base, state: 'blocked', blockedBy: dep, reason: dep === 'institution' ? 'Finish the institution step first: it needs an owner admin.' : 'Blocked until a course is offered: there is nothing to run without one.' }); if (!firstOpen) firstOpen = id; continue; }
+    const dep: StepId | null = id === 'courses' ? (steps[0].state !== 'next' ? null : 'institution') : id === 'institution' ? null : (steps[1].state === 'done' ? null : 'courses');
+    if (dep) { steps.push({ ...base, state: 'blocked', blockedBy: dep, reason: dep === 'institution' ? 'Finish the institution step first: it needs a registration code.' : 'Blocked until a course is offered: there is nothing to run without one.' }); if (!firstOpen) firstOpen = id; continue; }
     const r = raw[id]; steps.push({ ...base, state: r.state, reason: r.reason });
     if (r.state === 'next' && !firstOpen) firstOpen = id;
   }

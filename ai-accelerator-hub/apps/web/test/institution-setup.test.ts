@@ -27,10 +27,15 @@ describe('setupStatus (AC-1, AC-2, AC-9)', () => {
     expect(s.courses.state).toBe('next'); expect(s.courses.reason).toMatch(/course/i);
     for (const id of ['cohorts', 'content', 'people', 'launch']) { expect(s[id].state).toBe('blocked'); expect(s[id].blockedBy).toBe('courses'); expect(s[id].reason).toMatch(/course/i); }
   });
-  it('no admin yet: the institution step is next and courses is blocked by it', () => {
-    const s = byId(snap({ institution: { hasCode: true, hasAdmin: false } }));
-    expect(s.institution.state).toBe('next'); expect(s.institution.reason).toMatch(/admin/i);
+  it('no code yet: the institution step is next and courses is blocked by it', () => {
+    const s = byId(snap({ institution: { hasCode: false, hasAdmin: false } }));
+    expect(s.institution.state).toBe('next'); expect(s.institution.reason).toMatch(/code/i);
     expect(s.courses.state).toBe('blocked'); expect(s.courses.blockedBy).toBe('institution');
+  });
+  it('no owner admin yet only recommends one: it never blocks courses or the rest', () => {
+    const r = setupStatus(snap({ institution: { hasCode: true, hasAdmin: false } })); const s = byId(snap({ institution: { hasCode: true, hasAdmin: false } }));
+    expect(s.institution.state).toBe('optional'); expect(s.institution.reason).toMatch(/admin/i);
+    expect(s.courses.state).toBe('done'); expect(r.ready).toBe(true);
   });
   it('courses offered but no default, or no Level 1, is not done', () => {
     expect(byId(snap({ courses: { offered: 2, withLevel1: 2, hasDefault: false } })).courses.reason).toMatch(/default/i);
