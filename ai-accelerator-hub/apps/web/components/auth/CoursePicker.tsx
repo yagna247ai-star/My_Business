@@ -3,7 +3,8 @@
  * Course cards with the details of the chosen course, shared by the sign-up page and the "Choose your course" page
  * (docs/REGISTRATION_REDESIGN_SPEC.md). The learner picks; the page decides nothing for them except the recommended default.
  */
-import { buildCatalog, type CourseOption } from '@/lib/domain/courseCatalogCore';
+import { useState } from 'react';
+import { buildCatalog, categoriesIn, DOMAIN_FAMILY, CATEGORY_LABEL, filterByCategory, type Category, type CourseOption } from '@/lib/domain/courseCatalogCore';
 import { TrackPicker } from '@/components/learn/TrackPicker';
 import { useT } from '@/components/i18n/I18nProvider';
 import { Tr } from '@/components/i18n/Tr';
@@ -37,15 +38,28 @@ export function CoursePicker({ courses, slug, onPick, domainKey, onDomain, ack, 
   ack: boolean; onAck: (v: boolean) => void; error?: string; disabled?: boolean;
 }) {
   const t = useT();
-  const cat = buildCatalog(courses);
-  const current = cat.domains.find(d => d.key === domainKey) ?? cat.domains.find(d => d.list.some(c => c.slug === slug));
+  const [filter, setFilter] = useState<Category | 'all'>('all');
+  const cats = categoriesIn(courses);
+  const all = buildCatalog(courses); // the choice is found among every course, so a filter never loses it
+  const cat = buildCatalog(filterByCategory(courses, filter));
+  const current = all.domains.find(d => d.key === domainKey) ?? all.domains.find(d => d.list.some(c => c.slug === slug));
   const domainActive = !!current && (current.list.some(c => c.slug === slug) || (current.tracked && slug === ''));
   const chosen = courses.find(c => c.slug === slug) ?? (domainActive ? current!.main : undefined);
-  const chooseDomain = (key: string) => { const d = cat.domains.find(x => x.key === key); if (!d) return; onDomain(key); onAck(false); onPick(d.tracked ? '' : d.main.slug); };
+  const chooseDomain = (key: string) => { const d = all.domains.find(x => x.key === key); if (!d) return; onDomain(key); onAck(false); onPick(d.tracked ? '' : d.main.slug); };
+  const tracked = domainActive && current!.tracked;
 
   return (
     <fieldset className="stack gap-8" style={{ border: 0, padding: 0, margin: 0 }} aria-describedby={error ? 'course-h' : undefined}>
       <legend className="sr-only"><Tr>Choose your course</Tr></legend>
+      {cats.length > 1 && (
+        <div className="course-filter" role="group" aria-label={t('Filter courses')}>
+          {(['all', ...cats] as const).map(k => (
+            <button key={k} type="button" className={`chip${filter === k ? ' on' : ''}`} aria-pressed={filter === k} disabled={disabled} onClick={() => setFilter(k)}>
+              {k === 'all' ? <Tr>All courses</Tr> : <Tv v={CATEGORY_LABEL[k]} />}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="course-grid" id="journeySlug" tabIndex={-1}>
         {cat.general.map(c => {
           const on = slug === c.slug && !domainActive;
@@ -54,32 +68,38 @@ export function CoursePicker({ courses, slug, onPick, domainKey, onDomain, ack, 
               <input type="radio" name="course" value={c.slug} checked={on} disabled={disabled} onChange={() => { onDomain(''); onAck(false); onPick(c.slug); }} />
               <span className="course-body">
                 <span className="course-title"><Tv v={c.title} />{c.isDefault && <span className="badge badge-gold"><Tr>Recommended</Tr></span>}</span>
-                <span className="small text-2"><Tv v={c.description || t('{n} levels', { n: c.levels })} /></span>
-                <span className="xs muted">{t('{n} levels', { n: c.levels })}</span>
+                <span className="small text-2 course-desc"><Tv v={c.description || t('{n} levels', { n: c.levels })} /></span>
+                <span className="xs muted course-foot">{t('{n} levels', { n: c.levels })}</span>
               </span>
             </label>
           );
         })}
-        {cat.domains.length > 0 && (
-          <div className={`course-card${domainActive ? ' on' : ''}`}>
-            <input type="radio" name="course" value="domain" aria-label={t('Data Analytics by industry domain')} checked={domainActive} disabled={disabled} onChange={() => chooseDomain((current ?? cat.domains[0]).key)} />
-            <span className="course-body">
-              <span className="course-title"><Tr>Data Analytics by industry domain</Tr><span className="badge badge-info">{cat.domains.length} <Tr>domains</Tr></span></span>
-              <span className="small text-2"><Tr>45 days on one real enterprise problem from your industry: Databricks, Unity Catalog, bronze/silver/gold, Power BI, ML and go-live.</Tr></span>
-              <label className="field-label" htmlFor="domainSelect" style={{ marginTop: 8 }}><Tr>Your industry domain</Tr></label>
-              <select id="domainSelect" className="select" value={domainActive ? current!.key : ''} disabled={disabled} onChange={e => e.target.value && chooseDomain(e.target.value)}>
-                {!domainActive && <option value="">{t('Choose a domain…')}</option>}
-                {cat.domains.map(d => <option key={d.key} value={d.key}>{d.name} — {d.tracked ? t('4 tracks: Easy to Critical') : d.problem}</option>)}
-              </select>
-              {domainActive && current!.tracked && (
-                <TrackPicker domain={current!.key} options={current!.list.map(c => ({ slug: c.slug, track: c.config!.track ?? 'hard' }))} value={slug} disabled={disabled}
-                  onPick={s => { onAck(false); onPick(s); }} ack={ack} onAck={onAck} error={error} />
-              )}
-            </span>
-          </div>
-        )}
+        {cat.families.map(fam => {
+          const mine = domainActive && fam.domains.some(d => d.key === current!.key);
+          const first = fam.domains[0];
+          return (
+            <div key={fam.family} className={`course-card wide${mine ? ' on' : ''}`}>
+              <input type="radio" name="course" value={fam.family} aria-label={t(fam.label)} checked={mine} disabled={disabled} onChange={() => chooseDomain((mine ? current! : first).key)} />
+              <span className="course-body">
+                <span className="course-title"><Tv v={fam.label} /><span className="badge badge-info">{fam.domains.length} <Tr>domains</Tr></span></span>
+                {fam.family === DOMAIN_FAMILY
+                  ? <span className="small text-2"><Tr>45 days on one real enterprise problem from your industry: Databricks, Unity Catalog, bronze/silver/gold, Power BI, ML and go-live.</Tr></span>
+                  : first.main.description && <span className="small text-2"><Tv v={first.main.description} /></span>}
+                <label className="field-label" htmlFor={`domain-${fam.family}`} style={{ marginTop: 8 }}><Tr>Filter by domain</Tr></label>
+                <select id={`domain-${fam.family}`} className="select" value={mine ? current!.key : ''} disabled={disabled} onChange={e => e.target.value && chooseDomain(e.target.value)}>
+                  {!mine && <option value="">{t('Choose a domain…')}</option>}
+                  {fam.domains.map(d => <option key={d.key} value={d.key}>{d.name} — {d.tracked ? t('4 tracks: Easy to Critical') : d.problem}</option>)}
+                </select>
+                {mine && current!.tracked && (
+                  <TrackPicker domain={current!.key} options={current!.list.map(c => ({ slug: c.slug, track: c.config!.track ?? 'hard' }))} value={slug} disabled={disabled}
+                    onPick={sl => { onAck(false); onPick(sl); }} ack={ack} onAck={onAck} error={error} />
+                )}
+              </span>
+            </div>
+          );
+        })}
       </div>
-      {error && !(domainActive && current!.tracked) && <div className="field-err" id="course-h" role="alert"><Tv v={error} /></div>}
+      {error && !tracked && <div className="field-err" id="course-h" role="alert"><Tv v={error} /></div>}
       {chosen && <CourseDetail course={chosen} />}
     </fieldset>
   );

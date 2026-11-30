@@ -1,6 +1,6 @@
 /** docs/REGISTRATION_REDESIGN_SPEC.md AC-1 to AC-4, AC-6: the course list rules on the sign-up page and the course chooser. Pure. */
 import { describe, it, expect } from 'vitest';
-import { buildCatalog, initialSlug, courseState, courseError, type CourseOption } from '@/lib/domain/courseCatalogCore';
+import { buildCatalog, initialSlug, courseState, courseError, mergeCourses, categoryOf, categoriesIn, filterByCategory, familyLabel, type CourseOption } from '@/lib/domain/courseCatalogCore';
 import { forbidden } from '@/lib/server/errors';
 import { guarded } from '@/lib/server/page';
 import { NOT_ENROLLED_MESSAGE, notEnrolled } from '@/lib/domain/enrolmentErrors';
@@ -17,7 +17,7 @@ describe('buildCatalog (AC-1)', () => {
     expect(bank.tracked).toBe(true); expect(bank.main.slug).toBe('bank-hard'); expect(bank.list).toHaveLength(2);
     expect(cat.domains.find(d => d.key === 'gov')!.tracked).toBe(false);
   });
-  it('an empty list is an empty catalogue', () => { expect(buildCatalog([])).toEqual({ general: [], domains: [] }); });
+  it('an empty list is an empty catalogue', () => { expect(buildCatalog([])).toEqual({ general: [], domains: [], families: [] }); });
 });
 
 describe('initialSlug (AC-2)', () => {
@@ -65,5 +65,47 @@ describe('not enrolled (AC-6)', () => {
     expect(choose.props.message).toBeUndefined();
     expect(other.props.message).toBe(NOT_ENROLLED_MESSAGE); // a plain 403 still gets the no-access card (bug-audit test)
     expect(choose.type).not.toBe((other as unknown as { type: unknown }).type);
+  });
+});
+
+describe('mergeCourses (AC-9): every institution sees the shared catalogue', () => {
+  const own = [c('mine', { title: 'Mine', isDefault: true })];
+  const shared = [c('mine', { title: 'Shared copy of mine' }), c('data', { title: 'Data', isDefault: true }), c('ai', { title: 'AI' })];
+  it('adds the catalogue courses an institution does not have, and keeps its own default first', () => {
+    const m = mergeCourses(own, shared);
+    expect(m.map(x => x.slug)).toEqual(['mine', 'ai', 'data']);
+    expect(m.find(x => x.slug === 'mine')!.title).toBe('Mine'); // its own copy wins
+    expect(m.filter(x => x.isDefault).map(x => x.slug)).toEqual(['mine']);
+  });
+  it('an institution with no course of its own gets the whole catalogue, with the catalogue default', () => {
+    const m = mergeCourses([], shared);
+    expect(m.map(x => x.slug)).toEqual(['data', 'ai', 'mine']);
+    expect(m[0].isDefault).toBe(true);
+  });
+  it('a course the institution has hidden (unpublished copy) is not offered again', () => {
+    expect(mergeCourses([], shared, ['data']).map(x => x.slug)).toEqual(['ai', 'mine']);
+  });
+  it('nothing in either list is nothing', () => expect(mergeCourses([], [])).toEqual([]));
+});
+
+describe('filters (AC-11): Data Analytics and GenAI, and a domain filter per family', () => {
+  const list = [c('ai-accelerator', { title: 'AI Accelerator: GenAI for work', isDefault: true }), c('data-analytics-journey', { title: 'Data Analytics Journey' }), dom('bank-hard', 'bank', 'Banking', 'hard'), dom('gov', 'gov', 'Government')];
+  it('sorts each course into Data Analytics or GenAI', () => {
+    expect(list.map(categoryOf)).toEqual(['genai', 'data', 'data', 'data']);
+    expect(filterByCategory(list, 'genai').map(x => x.slug)).toEqual(['ai-accelerator']);
+    expect(filterByCategory(list, 'all')).toHaveLength(4);
+  });
+  it('offers the category filter only when both are present, Data Analytics first', () => {
+    expect(categoriesIn(list)).toEqual(['data', 'genai']);
+    expect(categoriesIn(filterByCategory(list, 'data'))).toEqual(['data']);
+  });
+  it('any course family gets its own domain filter, labelled', () => {
+    const gen = (slug: string, domain: string) => c(slug, { config: { family: 'genai-domain', domain, name: domain, problem: 'p' } });
+    const cat = buildCatalog([...list, gen('g1', 'sales'), gen('g2', 'support')]);
+    expect(cat.families.map(f => f.family)).toEqual(['data-analytics-domain', 'genai-domain']);
+    expect(cat.families[1].domains.map(d => d.key)).toEqual(['sales', 'support']);
+    expect(familyLabel('data-analytics-domain')).toBe('Data Analytics by industry domain');
+    expect(familyLabel('genai-domain')).toBe('GenAI by domain');
+    expect(cat.general.map(x => x.slug)).toEqual(['ai-accelerator', 'data-analytics-journey']);
   });
 });

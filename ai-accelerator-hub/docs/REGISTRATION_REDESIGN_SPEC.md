@@ -22,6 +22,15 @@ So there are two faults. The data fault (no published course in AIHUB) is fixed 
 5. **No stranded learner.** A learner with no enrolment who opens any learner page sees "Choose your course": the same cards, and Start. This also rescues accounts created before this change. If nothing is open yet, the page says so and tells them who to ask.
 6. **Starting your own first course is allowed once.** Self-start works only while the learner has no active or finished enrolment. Switching course later stays an admin action (`docs/INSTITUTIONS_SPEC.md`).
 
+## 2b. One catalogue for every institution (owner direction, 2026-11-30)
+"Courses under SLN should show to all institutions. All courses show as tiles on the register screen, and the user selects only one, by interest."
+1. **The sign-up list is the institution's own published courses plus the shared catalogue**: the published courses of the platform institution (`DEFAULT_TENANT_SLUG`, SLN in production). Where an institution already has a course with the same slug, its own copy is used; if it has hidden that course (unpublished copy), the catalogue course is not offered there.
+2. **Tiles.** Each course is a tile (title, short description, level count, Recommended); one tile is chosen at a time. The industry-domain choice is one wide tile with its domain list and tracks.
+3. **Copied on first pick.** Courses are stored per institution (progress lives on the copy), so the first time someone at an institution picks a catalogue course, the existing course-copy routine (`cloneJourney`) makes that institution's own published copy, then enrols the learner. Later learners reuse the copy. Two people picking at once is safe. Audited `journey.shared_on_demand`.
+4. **Never blocks sign-up.** The account is created first. If the copy fails (for example a level-code clash), the learner meets "Choose your course" on first sign-in, as in 2.5.
+5. **Filters (owner direction, 2026-11-30: "Data Analytics with a domain filter, GenAI with a filter, bring all filter-based journeys").** A row above the tiles filters by category: All courses, Data Analytics, GenAI (shown only when both exist). Each course family (today: Data Analytics by industry domain, with its Easy to Critical tracks) is one wide tile with a "Filter by domain" list. Any new family tagged with `config.family` and `config.domain` gets the same tile and filter with no code change. Today GenAI is one course, so its filter shows just that course until more GenAI courses are published or tagged.
+6. Catalogue changes made later by a Super Admin reach copies through the existing "Share" and day-material rules, not through this feature.
+
 ## 3. Rules
 - Course lists on the public sign-up route carry only public fields (title, description, level count, level titles, domain tag). No progress, no learners.
 - Self-start never changes someone who already has a course; it never starts an unpublished course; a Critical track needs the same rules tick as at sign-up.
@@ -46,6 +55,11 @@ So there are two faults. The data fault (no published course in AIHUB) is fixed 
 - [x] AC-6: `getEnrollment` throws status 403 with code `NOT_ENROLLED` and the same message, and `guarded` renders the course chooser for that code only.
 - [x] AC-7 (database, written not run): `startOwnCourse` enrols a learner who has no enrolment on a published course with Level 1 available, and audits it; refuses a learner who already has a course, an unpublished course, and a Critical course without the tick.
 - [x] AC-8: The welcome notification sent at sign-up without a course says to choose a course, not "Start with Level 1".
+
+- [x] AC-9: `mergeCourses` adds the catalogue courses an institution does not have, keeps the institution's own copy and default, never re-offers a course the institution has hidden, and uses the catalogue default only when the institution has no course of its own.
+- [ ] AC-10 (database, not yet exercised): a learner at an institution without the course picks a catalogue course; afterwards the institution has one published copy, the learner is enrolled with Level 1 available, and a second learner reuses the copy.
+
+- [x] AC-11: `categoryOf` sorts the industry-domain family and anything named for data or analytics under Data Analytics, everything else under GenAI; `categoriesIn` offers the filter only when both are present; `buildCatalog` gives every course family its own labelled domain list.
 
 ## 6. Out of scope
 Changing which courses an institution publishes (a Super Admin does that), switching course later, payments, a course search box (add when there are more than about ten).

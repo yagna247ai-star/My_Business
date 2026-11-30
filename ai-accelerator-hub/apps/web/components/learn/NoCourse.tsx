@@ -7,7 +7,7 @@ import { Tr } from '@/components/i18n/Tr';
 export async function NoCourse() {
   const ctx = await requireCtx();
   const { courses } = hasPerm(ctx, 'learn:self') ? await openCoursesFor(ctx) : { courses: [] };
-  const open = courses.map(({ id: _id, ...c }) => c);
+  const open = courses.map(({ id: _id, fromTenantId: _from, ...c }) => c);
   return (<>
     <section className="ph ph-cream"><div style={{ position: 'relative' }}><span className="eyebrow"><Tr>Your course</Tr></span><h1 id="pageTitle"><Tr>Choose your course to begin</Tr></h1>
       <p className="desc"><Tr>Your account is ready. Pick the course you want to learn; Level 1 opens as soon as you start.</Tr></p></div></section>

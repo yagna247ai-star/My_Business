@@ -8,7 +8,7 @@ import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { badRequest, conflict } from '@/lib/server/errors';
 import { audit, notify } from '@/lib/server/audit';
-import { defaultJourney, enrollInJourney, registrationJourneys } from './journeyAccess';
+import { courseIn, defaultJourney, enrollInJourney, signupCourses } from './journeyAccess';
 import { areaSchema, DEFAULT_AREA } from './areas';
 import { assertNoDuplicate, recordPrimaryEmail } from './identity';
 
@@ -38,7 +38,7 @@ export async function registrationTenant(inviteCode?: string): Promise<{ tenantI
 /** Journeys a new learner may pick on the sign-up form (published only, default first). */
 export async function journeysForSignup(inviteCode?: string) {
   const { tenantId } = await registrationTenant(inviteCode);
-  return registrationJourneys(prisma, tenantId);
+  return signupCourses(prisma, tenantId);
 }
 
 export async function register(input: z.infer<typeof registerSchema>) {
@@ -51,26 +51,30 @@ export async function register(input: z.infer<typeof registerSchema>) {
   await assertNoDuplicate({ name: input.name, email: input.email }, { confirmedNew: input.confirmNewAccount }); // docs/IDENTITY_DEDUP_SPEC.md: same mailbox or same person, no second account
 
   const { tenantId, cohortId } = await registrationTenant(input.inviteCode);
-  // The learner's chosen journey, if it is published in this institution; otherwise the default chosen by a Super Admin.
-  let journey: { id: string } | null;
+  // The learner's chosen course: one published in this institution or in the shared catalogue; otherwise the institution's default.
+  let journey: { id: string; slug?: string; title?: string; fromTenantId: string } | null;
   if (input.journeySlug) {
-    journey = (await registrationJourneys(prisma, tenantId)).find(j => j.slug === input.journeySlug) ?? null;
+    journey = (await signupCourses(prisma, tenantId)).find(j => j.slug === input.journeySlug) ?? null;
     if (!journey) throw badRequest('That journey is not open for registration.', { journeySlug: 'Choose a journey from the list.' });
     const track = (journey as { config?: { track?: string } | null }).config?.track;
     if (track === 'critical' && !input.trackAck) throw badRequest('Confirm the Critical track rules to start the Critical track.', { trackAck: 'Tick the box to confirm the rules for the Critical track.' });
-  } else journey = await defaultJourney(prisma, tenantId);
+  } else {
+    const own = await defaultJourney(prisma, tenantId);
+    journey = own ? { id: own.id, fromTenantId: tenantId } : (await signupCourses(prisma, tenantId)).find(j => j.isDefault) ?? null;
+  }
+  const fromCatalogue = !!journey && journey.fromTenantId !== tenantId; // copied into this institution right after the account exists
   const l1 = journey ? await prisma.level.findFirst({ where: { journeyId: journey.id, idx: 1 } }) : null;
   const learner = await prisma.role.findUniqueOrThrow({ where: { code: 'learner' } });
   const hash = await bcrypt.hash(input.password, 11);
 
-  return prisma.$transaction(async tx => {
+  const created = await prisma.$transaction(async tx => {
     const user = await tx.user.create({ data: { email: input.email, name: input.name, passwordHash: hash, emailVerified: false, area: DEFAULT_AREA } });
     await recordPrimaryEmail(tx, user.id, input.email);
     await tx.membership.create({ data: { tenantId, userId: user.id, roleId: learner.id, cohortId, status: 'active' } });
     await tx.userSetting.create({ data: { tenantId, userId: user.id, ageBand: minor ? 'minor' : 'adult', guardianEmail: minor ? input.guardianEmail || null : null, guardianConsent: minor ? 'pending' : 'not_required', leaderboardVisibility: minor ? 'private' : 'cohort', globalOptIn: false } });
     await tx.streak.create({ data: { tenantId, userId: user.id } });
     await tx.entitlement.create({ data: { tenantId, userId: user.id, feature: 'ai_credits', remaining: 40 } });
-    if (journey && l1) await enrollInJourney(tx, { tenantId, userId: user.id, journeyId: journey.id, cohortId });
+    if (journey && l1 && !fromCatalogue) await enrollInJourney(tx, { tenantId, userId: user.id, journeyId: journey.id, cohortId });
     await audit(tx, { tenantId, actorUserId: user.id, action: 'user.registered', resourceType: 'User', resourceId: user.id, after: { viaInvite: !!cohortId, minor } });
     await notify(tx, tenantId, user.id, 'welcome', { title: 'Welcome to AI Accelerator Hub', body: !l1 ? 'Your account is ready. Choose your course to begin.' : minor ? 'Guardian consent is pending. Learning is open now; community features unlock once your guardian approves.' : `Start with Level 1 — ${l1.title}.`, href: l1 ? `/levels/${l1.code}` : '/levels', tone: 'gold' });
     return { userId: user.id, minor, guardianConsent: minor ? 'pending' : 'not_required' };
@@ -79,6 +83,15 @@ export async function register(input: z.infer<typeof registerSchema>) {
     if ((e as { code?: string })?.code === 'P2002') throw conflict('An account with this email already exists. Try signing in.');
     throw e;
   });
+  // A catalogue course is copied into this institution now and the learner starts on it. If that fails, the account is still good:
+  // the learner meets "Choose your course" on first sign-in (docs/REGISTRATION_REDESIGN_SPEC.md §2b).
+  if (fromCatalogue && journey && l1) {
+    try {
+      const journeyId = await courseIn(tenantId, { id: journey.id, slug: journey.slug ?? '', title: journey.title ?? '', fromTenantId: journey.fromTenantId }, created.userId);
+      await prisma.$transaction(tx => enrollInJourney(tx, { tenantId, userId: created.userId, journeyId, cohortId }));
+    } catch (e) { console.error('catalogue course not started at sign-up', e instanceof Error ? e.message : e); }
+  }
+  return created;
 }
 
 export async function getSettings(ctx: Ctx) {

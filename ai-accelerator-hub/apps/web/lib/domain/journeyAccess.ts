@@ -12,6 +12,7 @@ import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/server/errors';
 import { audit, notify } from '@/lib/server/audit';
+import { mergeCourses } from './courseCatalogCore';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -141,24 +142,67 @@ export async function setMemberJourney(ctx: Ctx, userId: string, journeyId: stri
   return { ok: true };
 }
 
+/* ---------- the shared catalogue (docs/REGISTRATION_REDESIGN_SPEC.md §2b) ---------- */
+
+export type SignupCourse = Awaited<ReturnType<typeof registrationJourneys>>[number] & { fromTenantId: string };
+
+/** The institution whose published courses every institution can offer: the platform's own (DEFAULT_TENANT_SLUG). */
+async function catalogueTenantId(db: Db): Promise<string | null> {
+  const slug = process.env.DEFAULT_TENANT_SLUG;
+  if (!slug) return null;
+  return (await db.tenant.findFirst({ where: { slug, status: 'active' }, select: { id: true } }))?.id ?? null;
+}
+
+/** What a new learner of this institution can choose: its own published courses plus the shared catalogue. */
+export async function signupCourses(db: Db, tenantId: string): Promise<SignupCourse[]> {
+  const own = (await registrationJourneys(db, tenantId)).map(j => ({ ...j, fromTenantId: tenantId }));
+  const cat = await catalogueTenantId(db);
+  if (!cat || cat === tenantId) return own;
+  const [shared, have] = await Promise.all([registrationJourneys(db, cat), db.journey.findMany({ where: { tenantId }, select: { slug: true } })]);
+  return mergeCourses(own, shared.map(j => ({ ...j, fromTenantId: cat })), have.map(h => h.slug));
+}
+
+/**
+ * The institution's own copy of a course, made the first time someone there picks a catalogue course.
+ * Runs on its own (copying a course is many writes), is published for that institution, and is safe when two people pick at once.
+ */
+export async function courseIn(tenantId: string, course: { id: string; slug: string; title: string; fromTenantId: string }, actorId: string): Promise<string> {
+  if (course.fromTenantId === tenantId) return course.id;
+  const find = () => prisma.journey.findUnique({ where: { tenantId_slug: { tenantId, slug: course.slug } }, select: { id: true } });
+  const had = await find(); if (had) return had.id;
+  const { cloneJourney } = await import('./institutions');
+  try {
+    return await prisma.$transaction(async tx => {
+      const id = await cloneJourney(tx, course.id, tenantId, actorId);
+      await tx.journey.update({ where: { id }, data: { isPublished: true } });
+      await audit(tx, { tenantId, actorUserId: actorId, action: 'journey.shared_on_demand', resourceType: 'Journey', resourceId: id, after: { slug: course.slug, from: course.fromTenantId } });
+      return id;
+    }, { maxWait: 10_000, timeout: 60_000 });
+  } catch (e) {
+    const again = await find(); if (again) return again.id; // someone else copied it a moment ago
+    throw e;
+  }
+}
+
 /* ---------- a learner with no course starts one (docs/REGISTRATION_REDESIGN_SPEC.md AC-7) ---------- */
 const hasCourse = (ctx: Ctx) => prisma.enrollment.findFirst({ where: { tenantId: ctx.tenantId, userId: ctx.userId, state: { in: ['active', 'completed'] } }, select: { id: true } });
 
 /** The courses this learner can start. Empty when they already have one: switching stays an admin action. */
 export async function openCoursesFor(ctx: Ctx) {
   const enrolled = !!(await hasCourse(ctx));
-  return { enrolled, courses: enrolled ? [] : await registrationJourneys(prisma, ctx.tenantId) };
+  return { enrolled, courses: enrolled ? [] : await signupCourses(prisma, ctx.tenantId) };
 }
 
 export async function startOwnCourse(ctx: Ctx, a: { slug: string; trackAck?: boolean }) {
   if (await hasCourse(ctx)) throw conflict('You already have a course. Ask an admin if you need to switch.');
-  const course = (await registrationJourneys(prisma, ctx.tenantId)).find(j => j.slug === a.slug);
+  const course = (await signupCourses(prisma, ctx.tenantId)).find(j => j.slug === a.slug);
   if (!course) throw badRequest('That course is not open to start.');
   if (course.config?.track === 'critical' && !a.trackAck) throw badRequest('Confirm the Critical track rules to start the Critical track.');
   const m = await prisma.membership.findUnique({ where: { tenantId_userId: { tenantId: ctx.tenantId, userId: ctx.userId } }, select: { cohortId: true } });
+  const journeyId = await courseIn(ctx.tenantId, course, ctx.userId);
   await prisma.$transaction(async tx => {
-    await enrollInJourney(tx, { tenantId: ctx.tenantId, userId: ctx.userId, journeyId: course.id, cohortId: m?.cohortId ?? null });
-    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'journey.self_started', resourceType: 'Journey', resourceId: course.id, after: { slug: course.slug } });
+    await enrollInJourney(tx, { tenantId: ctx.tenantId, userId: ctx.userId, journeyId, cohortId: m?.cohortId ?? null });
+    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'journey.self_started', resourceType: 'Journey', resourceId: journeyId, after: { slug: course.slug } });
   });
   return { ok: true, slug: course.slug };
 }
