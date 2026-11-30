@@ -10,7 +10,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
-import { badRequest, forbidden, notFound } from '@/lib/server/errors';
+import { badRequest, conflict, forbidden, notFound } from '@/lib/server/errors';
 import { audit, notify } from '@/lib/server/audit';
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -52,13 +52,13 @@ export function publicJourneyConfig(raw: string | null): { family: string; domai
 export async function registrationJourneys(db: Db, tenantId: string) {
   const [tenant, journeys] = await Promise.all([
     db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } }),
-    db.journey.findMany({ where: { tenantId, isPublished: true, levels: { some: { idx: 1 } } }, select: { id: true, slug: true, title: true, description: true, isPublished: true, createdAt: true, config: true, _count: { select: { levels: true } } } }),
+    db.journey.findMany({ where: { tenantId, isPublished: true, levels: { some: { idx: 1 } } }, select: { id: true, slug: true, title: true, description: true, isPublished: true, createdAt: true, config: true, _count: { select: { levels: true } }, levels: { select: { idx: true, title: true }, orderBy: { idx: 'asc' } } } }),
   ]);
   const slug = parseSettings(tenant?.settings).defaultJourneySlug;
   const def = pickDefaultJourney(journeys, typeof slug === 'string' ? slug : null);
   return journeys
     // `config` carries the domain tag for domain journeys ({ family, domain, name, problem }); only safe, public fields.
-    .map(j => ({ id: j.id, slug: j.slug, title: j.title, description: j.description, levels: j._count.levels, isDefault: j.id === def?.id, config: publicJourneyConfig(j.config) }))
+    .map(j => ({ id: j.id, slug: j.slug, title: j.title, description: j.description, levels: j._count.levels, isDefault: j.id === def?.id, config: publicJourneyConfig(j.config), outline: j.levels.map(l => ({ idx: l.idx, title: l.title })) }))
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.title.localeCompare(b.title));
 }
 
@@ -139,4 +139,26 @@ export async function setMemberJourney(ctx: Ctx, userId: string, journeyId: stri
     if (userId !== ctx.userId) await notify(tx, ctx.tenantId, userId, 'journey_changed', { title: `You're now on ${j.title}`, body: 'Your progress on any other journey is saved.', href: '/levels', tone: 'info' });
   });
   return { ok: true };
+}
+
+/* ---------- a learner with no course starts one (docs/REGISTRATION_REDESIGN_SPEC.md AC-7) ---------- */
+const hasCourse = (ctx: Ctx) => prisma.enrollment.findFirst({ where: { tenantId: ctx.tenantId, userId: ctx.userId, state: { in: ['active', 'completed'] } }, select: { id: true } });
+
+/** The courses this learner can start. Empty when they already have one: switching stays an admin action. */
+export async function openCoursesFor(ctx: Ctx) {
+  const enrolled = !!(await hasCourse(ctx));
+  return { enrolled, courses: enrolled ? [] : await registrationJourneys(prisma, ctx.tenantId) };
+}
+
+export async function startOwnCourse(ctx: Ctx, a: { slug: string; trackAck?: boolean }) {
+  if (await hasCourse(ctx)) throw conflict('You already have a course. Ask an admin if you need to switch.');
+  const course = (await registrationJourneys(prisma, ctx.tenantId)).find(j => j.slug === a.slug);
+  if (!course) throw badRequest('That course is not open to start.');
+  if (course.config?.track === 'critical' && !a.trackAck) throw badRequest('Confirm the Critical track rules to start the Critical track.');
+  const m = await prisma.membership.findUnique({ where: { tenantId_userId: { tenantId: ctx.tenantId, userId: ctx.userId } }, select: { cohortId: true } });
+  await prisma.$transaction(async tx => {
+    await enrollInJourney(tx, { tenantId: ctx.tenantId, userId: ctx.userId, journeyId: course.id, cohortId: m?.cohortId ?? null });
+    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'journey.self_started', resourceType: 'Journey', resourceId: course.id, after: { slug: course.slug } });
+  });
+  return { ok: true, slug: course.slug };
 }

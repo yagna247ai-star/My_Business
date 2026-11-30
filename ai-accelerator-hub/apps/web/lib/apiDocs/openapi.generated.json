@@ -6888,6 +6888,106 @@
     }
    }
   },
+  "/api/v1/me/courses": {
+   "get": {
+    "tags": [
+     "me"
+    ],
+    "operationId": "get_v1_me_courses",
+    "summary": "GET me/courses",
+    "description": "**Who may call it:** Signed in, with the `learn:self` permission.\n\nSource: `apps/web/app/api/v1/me/courses/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "learn:self",
+    "x-rate-limit": {
+     "name": "course-start",
+     "max": 10,
+     "windowMs": 60
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "me"
+    ],
+    "operationId": "post_v1_me_courses",
+    "summary": "POST me/courses",
+    "description": "**Who may call it:** Signed in, with the `learn:self` permission.\n\nSource: `apps/web/app/api/v1/me/courses/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "learn:self",
+    "x-rate-limit": {
+     "name": "course-start",
+     "max": 10,
+     "windowMs": 60
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-z0-9-]+$"
+         },
+         "trackAck": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "slug"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/me/join": {
    "post": {
     "tags": [

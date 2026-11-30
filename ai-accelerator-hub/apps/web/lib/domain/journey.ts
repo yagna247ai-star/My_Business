@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/server/errors';
 import { audit, notify } from '@/lib/server/audit';
+import { notEnrolled } from './enrolmentErrors';
 import { awardXp } from './xp';
 import { touchStreak } from './streak';
 import { evaluateBadges } from './badges';
@@ -51,7 +52,7 @@ export function safePublicUrl(raw: string): string | null {
 /* ---------- state ---------- */
 export async function getEnrollment(ctx: Ctx) {
   const e = await prisma.enrollment.findFirst({ where: { tenantId: ctx.tenantId, userId: ctx.userId, state: { in: ['active', 'completed'] } }, orderBy: [{ state: 'asc' }, { updatedAt: 'desc' }], include: { journey: true, cohort: true } });
-  if (!e) throw forbidden('You are not enrolled in a journey in this institution.');
+  if (!e) throw notEnrolled();
   return e;
 }
 

@@ -72,7 +72,7 @@ export async function register(input: z.infer<typeof registerSchema>) {
     await tx.entitlement.create({ data: { tenantId, userId: user.id, feature: 'ai_credits', remaining: 40 } });
     if (journey && l1) await enrollInJourney(tx, { tenantId, userId: user.id, journeyId: journey.id, cohortId });
     await audit(tx, { tenantId, actorUserId: user.id, action: 'user.registered', resourceType: 'User', resourceId: user.id, after: { viaInvite: !!cohortId, minor } });
-    await notify(tx, tenantId, user.id, 'welcome', { title: 'Welcome to AI Accelerator Hub', body: minor ? 'Guardian consent is pending. Learning is open now; community features unlock once your guardian approves.' : `Start with Level 1${l1 ? ` — ${l1.title}` : ''}.`, href: l1 ? `/levels/${l1.code}` : '/levels', tone: 'gold' });
+    await notify(tx, tenantId, user.id, 'welcome', { title: 'Welcome to AI Accelerator Hub', body: !l1 ? 'Your account is ready. Choose your course to begin.' : minor ? 'Guardian consent is pending. Learning is open now; community features unlock once your guardian approves.' : `Start with Level 1 — ${l1.title}.`, href: l1 ? `/levels/${l1.code}` : '/levels', tone: 'gold' });
     return { userId: user.id, minor, guardianConsent: minor ? 'pending' : 'not_required' };
   }, { maxWait: 10_000, timeout: 15_000 }).catch((e: unknown) => {
     // Two submits racing past the findUnique check above: the unique index on email decides.
