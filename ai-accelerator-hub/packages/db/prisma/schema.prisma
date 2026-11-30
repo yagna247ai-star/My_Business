@@ -268,10 +268,13 @@ model Cohort {
   inviteCode String?   @unique // institution invitation code → cohort enrollment
   /// docs/INSTITUTION_SHARING_SPEC.md: the same cohort in every institution shares one groupId
   groupId    String?
+  /// docs/INSTITUTION_SETUP_WORKFLOW_SPEC.md: the one course this batch follows (optional; cohorts made before it have none)
+  journeyId  String?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
   tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  journey     Journey?     @relation(fields: [journeyId], references: [id], onDelete: SetNull)
   teams       Team[]
   enrollments Enrollment[]
   hackathons  Hackathon[]
@@ -279,6 +282,7 @@ model Cohort {
   @@unique([tenantId, slug])
   @@index([tenantId])
   @@index([groupId])
+  @@index([journeyId])
   @@map("cohorts")
 }
 
@@ -551,6 +555,7 @@ model Journey {
   stages      Stage[]
   enrollments Enrollment[]
   tracks      Track[]
+  cohorts     Cohort[]
 
   @@unique([tenantId, slug])
   @@index([tenantId])

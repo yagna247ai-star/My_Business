@@ -8,7 +8,8 @@ import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { badRequest, conflict } from '@/lib/server/errors';
 import { audit, notify } from '@/lib/server/audit';
-import { courseIn, defaultJourney, enrollInJourney, signupCourses } from './journeyAccess';
+import { signupSlug } from './joinCodeCore';
+import { courseIn, defaultJourney, enrollInJourney, publicJourneyConfig, signupCourses } from './journeyAccess';
 import { areaSchema, DEFAULT_AREA } from './areas';
 import { assertNoDuplicate, recordPrimaryEmail } from './identity';
 
@@ -35,10 +36,28 @@ export async function registrationTenant(inviteCode?: string): Promise<{ tenantI
   return { tenantId: r.tenantId, cohortId: r.cohortId };
 }
 
+/** The course a batch follows, when its code is used and it has one that is open: this institution's published course with a Level 1. */
+async function cohortCourseFor(tenantId: string, cohortId: string | null) {
+  if (!cohortId) return null;
+  const co = await prisma.cohort.findUnique({ where: { id: cohortId }, select: { name: true, journeyId: true } });
+  if (!co?.journeyId) return null;
+  const j = await prisma.journey.findFirst({ where: { id: co.journeyId, tenantId, isPublished: true, levels: { some: { idx: 1 } } }, select: { id: true, slug: true, title: true, config: true } });
+  return j ? { cohortName: co.name, ...j } : null;
+}
+
 /** Journeys a new learner may pick on the sign-up form (published only, default first). */
 export async function journeysForSignup(inviteCode?: string) {
   const { tenantId } = await registrationTenant(inviteCode);
   return signupCourses(prisma, tenantId);
+}
+
+/** The sign-up form's data for a code: the courses to show, and the batch when the code is a cohort's (docs/INSTITUTION_SETUP_WORKFLOW_SPEC.md §6). */
+export async function signupOptions(inviteCode?: string) {
+  const { tenantId, cohortId } = await registrationTenant(inviteCode);
+  const [courses, fixed] = await Promise.all([signupCourses(prisma, tenantId), cohortCourseFor(tenantId, cohortId)]);
+  if (!fixed) return { courses, cohort: null as null | { name: string; fixedCourse: boolean } };
+  const mine = courses.filter(c => c.slug === fixed.slug); // the batch's course, as the one tile
+  return { courses: mine.length ? mine : courses, cohort: { name: fixed.cohortName, fixedCourse: mine.length > 0 } };
 }
 
 export async function register(input: z.infer<typeof registerSchema>) {
@@ -53,7 +72,11 @@ export async function register(input: z.infer<typeof registerSchema>) {
   const { tenantId, cohortId } = await registrationTenant(input.inviteCode);
   // The learner's chosen course: one published in this institution or in the shared catalogue; otherwise the institution's default.
   let journey: { id: string; slug?: string; title?: string; fromTenantId: string } | null;
-  if (input.journeySlug) {
+  const batch = await cohortCourseFor(tenantId, cohortId); // a cohort's own course wins over any choice (spec AC-5)
+  if (batch) {
+    if (publicJourneyConfig(batch.config)?.track === 'critical' && !input.trackAck) throw badRequest('Confirm the Critical track rules to start the Critical track.', { trackAck: 'Tick the box to confirm the rules for the Critical track.' });
+    journey = { id: batch.id, slug: batch.slug, title: batch.title, fromTenantId: tenantId };
+  } else if (signupSlug(null, input.journeySlug ?? '')) {
     journey = (await signupCourses(prisma, tenantId)).find(j => j.slug === input.journeySlug) ?? null;
     if (!journey) throw badRequest('That journey is not open for registration.', { journeySlug: 'Choose a journey from the list.' });
     const track = (journey as { config?: { track?: string } | null }).config?.track;

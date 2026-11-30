@@ -7,6 +7,7 @@ import { AuthCard } from '@/components/auth/AuthCard';
 import { CoursePicker } from '@/components/auth/CoursePicker';
 import { api, ApiError } from '@/lib/client/api';
 import { courseError, courseState, initialSlug, type CourseOption } from '@/lib/domain/courseCatalogCore';
+import { cleanJoinCode } from '@/lib/domain/joinCodeCore';
 import { Tr } from '@/components/i18n/Tr';
 import { useT } from '@/components/i18n/I18nProvider';
 import { Tv } from '@/components/i18n/Tv';
@@ -53,6 +54,7 @@ export default function RegisterPage() {
   const [reload, setReload] = useState(0);
   const [journeyCode, setJourneyCode] = useState('AIHUB');
   const [home, setHome] = useState<{ name: string; code: string | null } | null>(null); // where this code leads
+  const [cohort, setCohort] = useState<{ name: string; fixedCourse: boolean } | null>(null); // the batch, when the code is a cohort's
   const [codeErr, setCodeErr] = useState('');
   const [errors, setErrors] = useState<Partial<Record<Key, string>>>({});
   const [msg, setMsg] = useState('');
@@ -64,16 +66,19 @@ export default function RegisterPage() {
     let live = true;
     setCourses(null); setFailed(false);
     const q = journeyCode ? `?inviteCode=${encodeURIComponent(journeyCode)}` : '';
-    api<{ journeys: CourseOption[]; institution?: { name: string; code: string | null } | null }>(`/api/v1/register/journeys${q}`, { method: 'GET' })
-      .then(r => { if (!live) return; setHome(r.institution ?? null); setCodeErr(''); setCourses(r.journeys); setF(p => ({ ...p, journeySlug: initialSlug(r.journeys, p.journeySlug), trackAck: false })); setDomainKey(''); })
+    api<{ journeys: CourseOption[]; institution?: { name: string; code: string | null } | null; cohort?: { name: string; fixedCourse: boolean } | null }>(`/api/v1/register/journeys${q}`, { method: 'GET' })
+      .then(r => { if (!live) return; setHome(r.institution ?? null); setCohort(r.cohort ?? null); setCodeErr(''); setCourses(r.journeys); setF(p => ({ ...p, journeySlug: initialSlug(r.journeys, p.journeySlug), trackAck: false })); setDomainKey(''); })
       .catch((e: unknown) => {
         if (!live) return;
-        setHome(null);
+        setHome(null); setCohort(null);
         if (e instanceof ApiError && e.status === 400) { setCourses([]); setCodeErr(e.message); } // an unknown code: say so under the field
         else { setCourses(null); setFailed(true); }
       });
     return () => { live = false; };
   }, [journeyCode, reload]);
+
+  // A batch link opens sign-up with its code filled in (docs/INSTITUTION_SETUP_WORKFLOW_SPEC.md §6).
+  useEffect(() => { const c = cleanJoinCode(new URLSearchParams(window.location.search).get('code')); if (c) { setF(p => ({ ...p, inviteCode: c })); setJourneyCode(c); } }, []);
 
   const state = courseState(courses, failed);
   const age = youngestAge(f.birthYear);
@@ -144,7 +149,7 @@ export default function RegisterPage() {
           <div onBlur={() => { const c = f.inviteCode.trim(); if (c !== journeyCode && (c === '' || c.length >= 4)) setJourneyCode(c); }}>
             {field('inviteCode', 'Institution code', { required: false, ac: 'off', hint: 'AIHUB joins AI Accelerator Hub. If your skill centre, college or company gave you a code (e.g. SLNHRD) or a batch invite code, type it instead. An admin can move you later.' })}
             {codeErr ? <p className="small" role="alert" style={{ color: 'var(--danger, #b42318)', margin: '4px 0 0' }}><Tv v={codeErr} /></p>
-              : home ? <p className="small muted" role="status" style={{ margin: '4px 0 0' }}><Tr>You&apos;ll join</Tr>: <b><Tv v={home.name} /></b>{home.code ? <> · <span className="kbd-code">{home.code}</span></> : null}</p> : null}
+              : home ? <p className="small muted" role="status" style={{ margin: '4px 0 0' }}><Tr>You&apos;ll join</Tr>: <b><Tv v={home.name} /></b>{home.code ? <> · <span className="kbd-code">{home.code}</span></> : null}{cohort ? <> · <Tr>Batch</Tr>: <b><Tv v={cohort.name} /></b></> : null}</p> : null}
           </div>
           {state === 'loading' && <div className="course-note" role="status" aria-live="polite"><Tr>Loading the courses…</Tr></div>}
           {state === 'error' && (
@@ -161,6 +166,7 @@ export default function RegisterPage() {
           )}
           {state === 'ready' && courses && (
             <>
+              {cohort?.fixedCourse && <p className="small" style={{ margin: 0 }}><b><Tr>Your batch follows this course.</Tr></b> <Tr>It was set by your institution, so there is nothing to choose.</Tr></p>}
               <CoursePicker courses={courses} slug={f.journeySlug} domainKey={domainKey} disabled={busy}
                 onDomain={setDomainKey} onPick={s => { setF(p => ({ ...p, journeySlug: s })); clear('journeySlug'); }}
                 ack={f.trackAck} onAck={v => { setF(p => ({ ...p, trackAck: v })); clear('trackAck'); }} error={errors.journeySlug || errors.trackAck} />

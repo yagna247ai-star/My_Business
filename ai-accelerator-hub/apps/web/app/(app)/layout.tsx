@@ -42,6 +42,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Staff menu grouped by what an admin does (docs/ACCESS_MODULES_AND_NAV_SPEC.md).
   if (hasPerm(ctx, 'analytics:read')) nav.push({ href: '/admin', label: 'Analytics', icon: 'chart', group: 'Overview' });
   if (hasPerm(ctx, 'members:read')) nav.push({ href: '/settings/people', label: 'People', icon: 'users', group: 'People' });
+  if (hasPerm(ctx, 'institute:manage')) nav.push({ href: '/settings/setup', label: 'Setup', icon: 'layers', group: 'Overview' }); // docs/INSTITUTION_SETUP_WORKFLOW_SPEC.md
   if (ctx.superAdmin) nav.push({ href: '/settings/institute', label: 'Institutions', icon: 'layers', group: 'Overview' });
   if (ctx.superAdmin) nav.push({ href: '/settings/access', label: 'Access', icon: 'shield', group: 'People' });
   if (hasPerm(ctx, 'cohort:read')) nav.push({ href: '/admin/cohorts', label: 'Cohorts & Sessions', icon: 'layers', group: 'People' });

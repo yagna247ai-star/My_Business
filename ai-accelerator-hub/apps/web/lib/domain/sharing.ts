@@ -39,9 +39,11 @@ export async function shareCohortTx(tx: Tx, ctx: Ctx, cohortId: string) {
   const tenants = await tx.tenant.findMany({ where: { status: 'active' }, select: { id: true, slug: true, cohorts: { select: { id: true, slug: true, groupId: true } } } });
   const plan = planShare(c.slug, c.tenantId, tenants, groupId);
   const fresh = { ...src, sessions: src.sessions ?? [], ...(base ? { base, local: {}, calendar: base } : {}) };
+  const courseSlug = c.journeyId ? (await tx.journey.findUnique({ where: { id: c.journeyId }, select: { slug: true } }))?.slug : null; // each institution's copy of the same course
   for (const tenantId of plan.create) {
     const slug = tenants.find(t => t.id === tenantId)!.slug;
-    const n = await tx.cohort.create({ data: { tenantId, groupId, name: c.name, slug: c.slug, startDate: c.startDate, endDate: c.endDate, maxSize: c.maxSize, inviteCode: inviteFor(slug), schedule: JSON.stringify(fresh) } });
+    const journeyId = courseSlug ? (await tx.journey.findFirst({ where: { tenantId, slug: courseSlug, isPublished: true }, select: { id: true } }))?.id ?? null : null;
+    const n = await tx.cohort.create({ data: { tenantId, groupId, journeyId, name: c.name, slug: c.slug, startDate: c.startDate, endDate: c.endDate, maxSize: c.maxSize, inviteCode: inviteFor(slug), schedule: JSON.stringify(fresh) } });
     await audit(tx, { tenantId, actorUserId: ctx.userId, action: 'cohort.shared', resourceType: 'Cohort', resourceId: n.id, after: { from: c.id, mode: 'created' } });
   }
   for (const l of plan.link) {

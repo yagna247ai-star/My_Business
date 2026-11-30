@@ -8945,6 +8945,17 @@
            }
           ]
          },
+         "journeyId": {
+          "anyOf": [
+           {
+            "type": "string",
+            "maxLength": 40
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
          "regenerateInvite": {
           "type": "boolean"
          }
@@ -9092,10 +9103,80 @@
             "type": "null"
            }
           ]
+         },
+         "journeyId": {
+          "anyOf": [
+           {
+            "type": "string",
+            "maxLength": 40
+           },
+           {
+            "type": "null"
+           }
+          ]
          }
         },
         "required": [
          "name"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/courses/offer": {
+   "post": {
+    "tags": [
+     "settings"
+    ],
+    "operationId": "post_v1_settings_courses_offer",
+    "summary": "POST settings/courses/offer",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/settings/courses/offer/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "course-offer",
+     "max": 30,
+     "windowMs": 60
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-z0-9-]+$"
+         }
+        },
+        "required": [
+         "slug"
         ]
        }
       }

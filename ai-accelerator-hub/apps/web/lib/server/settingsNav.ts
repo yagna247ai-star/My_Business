@@ -11,6 +11,7 @@ export function settingsCards(ctx: Ctx): SettingsCard[] {
   const s = settingsSections(ctx);
   const c = (href: string, label: string, icon: SettingsIcon, group: string, description: string, admin: boolean): SettingsCard => ({ href, label, icon, group, description, admin });
   const out: SettingsCard[] = [c('/settings/profile', 'Profile & privacy', 'profile', 'Settings', 'Your photo, theme, language, area, leaderboard privacy and account deletion.', false)];
+  if (hasPerm(ctx, 'institute:manage')) out.push(c('/settings/setup', 'Setup', 'checklist', 'Administration', 'The six steps to get an institution ready for learners: institution, courses, cohorts, content, people, launch.', true));
   if (s.institute || s.institutes) out.push(c('/settings/institute', s.institutes ? 'Institutes' : 'Institute', 'institute', 'Administration', s.institutes ? 'Your institute’s details, plus create, edit, deactivate and delete institutes.' : 'Your institute’s name and contact details.', true));
   if (s.people) out.push(c('/settings/people', 'People', 'people', 'Administration', 'Everyone, their progress and streaks; add, edit, nudge or remove people, and open any profile.', true));
   if (ctx.superAdmin) out.push(c('/settings/access', 'Access', 'access', 'Administration', 'Give any person extra permissions, or take some away, on top of their role.', true));

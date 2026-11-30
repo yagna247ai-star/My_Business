@@ -1,5 +1,5 @@
 import { route } from '@/lib/server/http';
-import { journeysForSignup } from '@/lib/domain/account';
+import { signupOptions } from '@/lib/domain/account';
 import { institutionPreview } from '@/lib/domain/institutions';
 
 /**
@@ -8,6 +8,6 @@ import { institutionPreview } from '@/lib/domain/institutions';
  */
 export const GET = route(async req => {
   const code = req.nextUrl.searchParams.get('inviteCode')?.trim().slice(0, 40) || undefined;
-  const [journeys, institution] = await Promise.all([journeysForSignup(code), institutionPreview(code)]);
-  return { journeys: journeys.map(({ id: _id, fromTenantId: _from, ...j }) => j), institution: institution ? { name: institution.name, code: institution.code } : null };
+  const [opts, institution] = await Promise.all([signupOptions(code), institutionPreview(code)]);
+  return { journeys: opts.courses.map(({ id: _id, fromTenantId: _from, ...j }) => j), institution: institution ? { name: institution.name, code: institution.code } : null, cohort: opts.cohort };
 }, { limit: { name: 'register-journeys', max: 60, windowMs: 15 * 60_000 } });

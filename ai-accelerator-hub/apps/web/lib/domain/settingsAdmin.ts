@@ -243,9 +243,9 @@ export async function removePerson(ctx: Ctx, userId: string) {
 
 export async function listCohortsAdmin(ctx: Ctx) {
   need(hasPerm(ctx, 'cohort:read'));
-  const cs = await prisma.cohort.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { createdAt: 'desc' }, include: { _count: { select: { enrollments: true, teams: true } } } });
+  const cs = await prisma.cohort.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { createdAt: 'desc' }, include: { journey: { select: { title: true } }, _count: { select: { enrollments: true, teams: true } } } });
   const manage = hasPerm(ctx, 'cohort:manage');
-  return cs.map(c => ({ id: c.id, name: c.name, slug: c.slug, startDate: c.startDate, endDate: c.endDate, maxSize: c.maxSize, inviteCode: manage ? c.inviteCode : null, learners: c._count.enrollments, teams: c._count.teams, createdAt: c.createdAt }));
+  return cs.map(c => ({ id: c.id, name: c.name, slug: c.slug, startDate: c.startDate, endDate: c.endDate, maxSize: c.maxSize, inviteCode: manage ? c.inviteCode : null, learners: c._count.enrollments, teams: c._count.teams, createdAt: c.createdAt, journeyId: c.journeyId, courseTitle: c.journey?.title ?? null }));
 }
 
 const newInviteCode = (tenantSlug: string) => `${tenantSlug.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'HUB'}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
@@ -256,27 +256,43 @@ function cohortSize(maxSize: number | null | undefined) {
   return maxSize;
 }
 
-export async function createCohortAdmin(ctx: Ctx, input: { name: string; startDate?: string | null; endDate?: string | null; maxSize?: number | null }) {
+/**
+ * The one course a cohort follows (docs/INSTITUTION_SETUP_WORKFLOW_SPEC.md §4 step 3): one of this institution's published courses.
+ * A new cohort needs one whenever the institution offers any; an institution with none can still make a cohort, and Setup flags it.
+ */
+async function cohortCourse(ctx: Ctx, journeyId: string | null | undefined, required: boolean): Promise<string | null | undefined> {
+  if (journeyId === undefined && !required) return undefined;
+  if (journeyId) {
+    const j = await prisma.journey.findFirst({ where: { id: journeyId, tenantId: ctx.tenantId, isPublished: true }, select: { id: true } });
+    if (!j) throw badRequest('Choose one of this institution’s published courses.', { journeyId: 'Choose a published course.' });
+    return j.id;
+  }
+  if (required && await prisma.journey.count({ where: { tenantId: ctx.tenantId, isPublished: true } })) throw badRequest('Choose the course this cohort follows.', { journeyId: 'Choose a course.' });
+  return null;
+}
+
+export async function createCohortAdmin(ctx: Ctx, input: { name: string; startDate?: string | null; endDate?: string | null; maxSize?: number | null; journeyId?: string | null }) {
   need(hasPerm(ctx, 'cohort:manage'));
   const name = input.name.trim(); if (name.length < 3) throw badRequest('Cohort name needs at least 3 characters.', { name: 'At least 3 characters.' });
   const dp = cohortDatesProblem(input.startDate, input.endDate); if (dp) throw badRequest(dp);
   const maxSize = cohortSize(input.maxSize);
+  const journeyId = await cohortCourse(ctx, input.journeyId, true);
   const slug = slugify(name, 'cohort');
   if (await prisma.cohort.findUnique({ where: { tenantId_slug: { tenantId: ctx.tenantId, slug } } })) throw conflict('A cohort with that name already exists.');
   const schedule = { weekly: { mondayToFriday: 'Preparation missions', saturday: 'Live workshop', sunday: '4-hour hackathon' }, sessions: [], submissionWindowDays: 7 };
   return prisma.$transaction(async tx => {
-    const c = await tx.cohort.create({ data: { tenantId: ctx.tenantId, name: name.slice(0, 120), slug, inviteCode: newInviteCode(ctx.tenantSlug), startDate: input.startDate ? new Date(input.startDate) : null, endDate: input.endDate ? new Date(input.endDate) : null, maxSize: maxSize ?? null, schedule: JSON.stringify(schedule) } });
-    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'cohort.created', resourceType: 'Cohort', resourceId: c.id, after: { name } });
+    const c = await tx.cohort.create({ data: { tenantId: ctx.tenantId, name: name.slice(0, 120), slug, inviteCode: newInviteCode(ctx.tenantSlug), startDate: input.startDate ? new Date(input.startDate) : null, endDate: input.endDate ? new Date(input.endDate) : null, maxSize: maxSize ?? null, journeyId: journeyId ?? null, schedule: JSON.stringify(schedule) } });
+    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'cohort.created', resourceType: 'Cohort', resourceId: c.id, after: { name, journeyId: journeyId ?? null } });
     if (ctx.superAdmin) await shareCohortTx(tx, ctx, c.id); // docs/INSTITUTION_SHARING_SPEC.md AC-4
     return { id: c.id, inviteCode: c.inviteCode };
   }, { timeout: 30_000, maxWait: 10_000 });
 }
 
-export async function updateCohortAdmin(ctx: Ctx, id: string, input: { name?: string; startDate?: string | null; endDate?: string | null; maxSize?: number | null; regenerateInvite?: boolean }) {
+export async function updateCohortAdmin(ctx: Ctx, id: string, input: { name?: string; startDate?: string | null; endDate?: string | null; maxSize?: number | null; regenerateInvite?: boolean; journeyId?: string | null }) {
   need(hasPerm(ctx, 'cohort:manage'));
   const c = await prisma.cohort.findFirst({ where: { id, tenantId: ctx.tenantId } });
   if (!c) throw notFound('Cohort not found.');
-  const data: { name?: string; slug?: string; startDate?: Date | null; endDate?: Date | null; maxSize?: number | null; inviteCode?: string } = {};
+  const data: { name?: string; slug?: string; startDate?: Date | null; endDate?: Date | null; maxSize?: number | null; inviteCode?: string; journeyId?: string | null } = {};
   if (input.name !== undefined && input.name.trim() !== c.name) {
     const name = input.name.trim(); if (name.length < 3) throw badRequest('Cohort name needs at least 3 characters.', { name: 'At least 3 characters.' });
     const slug = slugify(name, 'cohort');
@@ -290,10 +306,11 @@ export async function updateCohortAdmin(ctx: Ctx, id: string, input: { name?: st
   if (input.endDate !== undefined) data.endDate = input.endDate ? new Date(input.endDate) : null;
   if (input.maxSize !== undefined) data.maxSize = cohortSize(input.maxSize) ?? null;
   if (input.regenerateInvite) data.inviteCode = newInviteCode(ctx.tenantSlug);
+  if (input.journeyId !== undefined) { const j = await cohortCourse(ctx, input.journeyId, false); if (j !== c.journeyId) data.journeyId = j ?? null; }
   if (!Object.keys(data).length) return { ok: true as const, inviteCode: c.inviteCode };
   const u = await prisma.$transaction(async tx => {
     const u = await tx.cohort.update({ where: { id }, data });
-    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: input.regenerateInvite ? 'cohort.invite_regenerated' : 'cohort.updated', resourceType: 'Cohort', resourceId: id, before: { name: c.name, startDate: c.startDate, endDate: c.endDate, maxSize: c.maxSize }, after: { ...data, inviteCode: undefined } });
+    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: input.regenerateInvite ? 'cohort.invite_regenerated' : data.journeyId !== undefined && Object.keys(data).length === 1 ? 'cohort.course_set' : 'cohort.updated', resourceType: 'Cohort', resourceId: id, before: { name: c.name, startDate: c.startDate, endDate: c.endDate, maxSize: c.maxSize }, after: { ...data, inviteCode: undefined } });
     return u;
   });
   return { ok: true as const, inviteCode: u.inviteCode };
