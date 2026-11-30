@@ -12,7 +12,7 @@ import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/server/errors';
 import { audit, notify } from '@/lib/server/audit';
-import { mergeCourses, MANDATORY_SLUGS } from './courseCatalogCore';
+import { isMandatory, mergeCourses, MANDATORY_SLUGS, MANDATORY_TITLE } from './courseCatalogCore';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -171,16 +171,17 @@ async function baseSignupCourses(db: Db, tenantId: string): Promise<SignupCourse
  */
 export async function signupCourses(db: Db, tenantId: string): Promise<SignupCourse[]> {
   const base = await baseSignupCourses(db, tenantId);
-  const missing = MANDATORY_SLUGS.filter(slug => !base.some(c => c.slug === slug));
-  if (!missing.length) return base;
-  const mine = new Set((await db.journey.findMany({ where: { tenantId, slug: { in: missing } }, select: { slug: true } })).map(j => j.slug));
-  const extra: SignupCourse[] = [];
-  for (const slug of missing.filter(s => !mine.has(s))) {
-    const src = await db.journey.findFirst({ where: { slug, isPublished: true, levels: { some: { idx: 1 } }, tenant: { status: 'active' } }, orderBy: { createdAt: 'asc' }, select: { tenantId: true } });
-    const c = src ? (await registrationJourneys(db, src.tenantId)).find(j => j.slug === slug) : undefined;
-    if (c && src) extra.push({ ...c, isDefault: false, fromTenantId: src.tenantId });
-  }
-  return extra.length ? [...base, ...extra].sort((x, y) => Number(y.isDefault) - Number(x.isDefault) || x.title.localeCompare(y.title)) : base;
+  if (base.some(isMandatory)) return base;
+  // Found by slug or by title: the admin screens show only the title, so the slug in a given database is not assumed.
+  const src = await db.journey.findFirst({
+    where: { isPublished: true, levels: { some: { idx: 1 } }, tenant: { status: 'active' }, OR: [{ slug: { in: MANDATORY_SLUGS } }, { title: { contains: MANDATORY_TITLE, mode: 'insensitive' } }] },
+    orderBy: { createdAt: 'asc' }, select: { tenantId: true, slug: true },
+  });
+  if (!src) return base;
+  if (await db.journey.findUnique({ where: { tenantId_slug: { tenantId, slug: src.slug } }, select: { id: true } })) return base; // the institution has its own copy, published or hidden: its decision wins
+  const c = (await registrationJourneys(db, src.tenantId)).find(j => j.slug === src.slug);
+  if (!c) return base;
+  return [...base, { ...c, isDefault: false, fromTenantId: src.tenantId }].sort((x, y) => Number(y.isDefault) - Number(x.isDefault) || x.title.localeCompare(y.title));
 }
 
 /**

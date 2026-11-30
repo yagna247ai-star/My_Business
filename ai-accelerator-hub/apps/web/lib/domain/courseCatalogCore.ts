@@ -81,11 +81,14 @@ export function mergeCourses<T extends { slug: string; title: string; isDefault:
 export const RECOMMENDED_SLUGS = ['data-analytics-journey'];
 /** Courses every institution always gets from the catalogue, even while the catalogue institution has not published them. */
 export const MANDATORY_SLUGS = RECOMMENDED_SLUGS;
-export const isRecommended = (c: CourseOption) => c.isDefault || RECOMMENDED_SLUGS.includes(c.slug);
+/** The mandatory course is named in the admin screens by its title only, so it is recognised by slug or by this title. */
+export const MANDATORY_TITLE = 'AI-Powered Data Analytics';
+export const isMandatory = (c: { slug: string; title: string }) => MANDATORY_SLUGS.includes(c.slug) || c.title.toLowerCase().includes(MANDATORY_TITLE.toLowerCase());
+export const isRecommended = (c: CourseOption) => c.isDefault || isMandatory(c);
 
-/** Recommended first (in the order of RECOMMENDED_SLUGS, then the default), then the rest by title. */
+/** The mandatory course first, then the institution default, then the rest by title. */
 export function orderCourses(courses: CourseOption[]): CourseOption[] {
-  const rank = (c: CourseOption) => { const i = RECOMMENDED_SLUGS.indexOf(c.slug); return i >= 0 ? i : c.isDefault ? RECOMMENDED_SLUGS.length : RECOMMENDED_SLUGS.length + 1; };
+  const rank = (c: CourseOption) => isMandatory(c) ? 0 : c.isDefault ? 1 : 2;
   return [...courses].sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
 }
 

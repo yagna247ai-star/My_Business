@@ -1,6 +1,6 @@
 /** docs/REGISTRATION_REDESIGN_SPEC.md AC-1 to AC-4, AC-6: the course list rules on the sign-up page and the course chooser. Pure. */
 import { describe, it, expect } from 'vitest';
-import { buildCatalog, initialSlug, courseState, courseError, mergeCourses, categoryOf, categoriesIn, filterByCategory, familyLabel, MANDATORY_SLUGS, isRecommended, orderCourses, filterCounts, visibleDomains, type CourseOption } from '@/lib/domain/courseCatalogCore';
+import { buildCatalog, initialSlug, courseState, courseError, mergeCourses, categoryOf, categoriesIn, filterByCategory, familyLabel, MANDATORY_SLUGS, isMandatory, isRecommended, orderCourses, filterCounts, visibleDomains, type CourseOption } from '@/lib/domain/courseCatalogCore';
 import { forbidden } from '@/lib/server/errors';
 import { guarded } from '@/lib/server/page';
 import { NOT_ENROLLED_MESSAGE, notEnrolled } from '@/lib/domain/enrolmentErrors';
@@ -153,5 +153,21 @@ describe('mandatory course (AC-13)', () => {
   it('an institution that does not have it still gets it from the catalogue, ahead of everything else', () => {
     const shared = [c('genai-career-accelerator', { title: 'GenAI Career Accelerator' }), c('data-analytics-journey', { title: 'AI-Powered Data Analytics Journey' })];
     expect(orderCourses(mergeCourses([], shared)).map(x => x.slug)).toEqual(['data-analytics-journey', 'genai-career-accelerator']);
+  });
+});
+
+describe('the mandatory course is found by its name too (AC-13)', () => {
+  const byTitle = c('some-other-slug', { title: 'AI-Powered Data Analytics Journey' });
+  it('matches by slug or by the title, ignoring case, and never an industry or GenAI course', () => {
+    expect(isMandatory(c('data-analytics-journey'))).toBe(true);
+    expect(isMandatory(byTitle)).toBe(true);
+    expect(isMandatory(c('x', { title: 'ai-powered DATA analytics journey (copy)' }))).toBe(true);
+    expect(isMandatory(c('da-telecom', { title: 'Data Analytics · Telecommunications: Subscriber Churn' }))).toBe(false);
+    expect(isMandatory(c('genai-career-accelerator', { title: 'GenAI Career Accelerator' }))).toBe(false);
+  });
+  it('a course matched by title is recommended and ordered first, whatever its slug', () => {
+    expect(isRecommended(byTitle)).toBe(true);
+    expect(orderCourses([c('genai', { title: 'GenAI Career Accelerator' }), byTitle]).map(x => x.slug)).toEqual(['some-other-slug', 'genai']);
+    expect(initialSlug([c('genai', { title: 'GenAI Career Accelerator' }), byTitle], '')).toBe('some-other-slug');
   });
 });
