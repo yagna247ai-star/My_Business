@@ -45,6 +45,6 @@ describe('Customize: modules on or off for an institution', () => {
     expect(visibleNav(nav, ['tools']).map(n => n.href)).toEqual(['/ranks', '/levels', '/settings']);
   });
   it('the learner and staff menu entries each have a key, so each can be turned off', () => {
-    for (const href of ['/levels', '/onboarding', '/agent-lab', '/hackathons', '/achievements', '/ranks', '/feed', '/showcase', '/library', '/coach', '/career', '/resources', '/tools', '/review', '/review/agent-lab', '/review/help', '/admin/materials', '/admin/content', '/admin/journeys', '/admin/showcase', '/admin/moderation', '/admin/hackathons', '/settings/talent', '/admin']) expect(pathKey(href), href).not.toBeNull();
+    for (const href of ['/levels', '/onboarding', '/agent-lab', '/hackathons', '/achievements', '/ranks', '/feed', '/showcase', '/library', '/coach', '/help', '/career', '/resources', '/tools', '/review', '/review/agent-lab', '/review/help', '/admin/materials', '/admin/content', '/admin/journeys', '/admin/showcase', '/admin/moderation', '/admin/hackathons', '/settings/talent', '/admin']) expect(pathKey(href), href).not.toBeNull();
   });
 });

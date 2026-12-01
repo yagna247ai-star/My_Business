@@ -15,6 +15,7 @@ export const MODULES: Mod[] = [
     { key: 'community.ranks', label: 'Ranks', path: '/ranks' }, { key: 'community.feed', label: 'Feed', path: '/feed' },
     { key: 'community.showcase', label: 'Showcase', path: '/showcase' }, { key: 'community.library', label: 'Open-source Library', path: '/library' }] },
   { key: 'coach', label: 'AI Coaches', info: 'The AI coaching chat.', path: '/coach' },
+  { key: 'help', label: 'Help', info: 'The Simple Guide (sidebar link and /help page).', path: '/help' },
   { key: 'grow', label: 'Grow', info: 'Career and Resources.', subs: [
     { key: 'grow.career', label: 'Career', path: '/career' }, { key: 'grow.resources', label: 'Resources', path: '/resources' }] },
   { key: 'tools', label: 'Tools to Elevate Skills', info: 'Profile tools for learners aged 18 and over.', path: '/tools', subs: [
