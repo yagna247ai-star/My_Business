@@ -150,6 +150,14 @@ export async function adminListIssues(ctx: Ctx, f: z.infer<typeof adminListIssue
   };
 }
 
+/** Who can be given a report: the active admins of this institution (the same people adminUpdateIssue accepts). */
+export async function assignableStaff(ctx: Ctx): Promise<{ id: string; name: string }[]> {
+  needStaff(ctx);
+  const rows = await prisma.membership.findMany({ where: { tenantId: ctx.tenantId, status: 'active', role: { code: 'tenant_admin' } }, select: { userId: true } });
+  const names = await namesOf(rows.map(r => r.userId));
+  return rows.map(r => ({ id: r.userId, name: names.get(r.userId) ?? 'Someone' })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function adminGetIssue(ctx: Ctx, id: string) {
   needStaff(ctx);
   const row = await prisma.issueReport.findFirst({ where: { id, tenantId: ctx.tenantId }, include: { events: { orderBy: { createdAt: 'asc' }, select: eventSelect }, notes: { orderBy: { createdAt: 'asc' } } } });
