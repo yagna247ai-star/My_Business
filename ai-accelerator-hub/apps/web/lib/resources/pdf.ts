@@ -3,6 +3,14 @@
  * (rings, nodes, icons) and real text. Built-in Helvetica in P0, so text is Latin only; anything else is made safe.
  */
 import PDFDocument from 'pdfkit';
+import * as pdfkitModule from 'pdfkit';
+// The built-in fonts are imported here, as plain imports, on purpose. pdfkit 0.21 otherwise loads them with a run-time
+// createRequire() that the deploy's file tracing cannot see, so on Vercel they were missing and every PDF returned 500
+// ("Cannot find module './standard-fonts/Helvetica.cjs'"). test/resources-pdf-fonts.test.ts guards this.
+import Helvetica from 'pdfkit/standard-fonts/Helvetica';
+import HelveticaBold from 'pdfkit/standard-fonts/HelveticaBold';
+import HelveticaOblique from 'pdfkit/standard-fonts/HelveticaOblique';
+(pdfkitModule as unknown as { registerStdFonts: (...fonts: unknown[]) => void }).registerStdFonts(Helvetica, HelveticaBold, HelveticaOblique);
 import type { ActivityPack, Pack, PlanItem, Status } from './packCore';
 
 const C = { ink: '#111827', grey: '#6b7280', line: '#e5e7eb', brand: '#1e3a8a', green: '#16a34a', greenL: '#dcfce7', amber: '#d97706', amberL: '#fef3c7', blue: '#2563eb', blueL: '#dbeafe', white: '#ffffff', soft: '#f3f4f6' };
