@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS "ideas" (
   "mergedIntoId" TEXT,
   "voteCount" INTEGER NOT NULL DEFAULT 0,
   "cohortId" TEXT,
+  "hiddenAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "ideas_pkey" PRIMARY KEY ("id")
@@ -68,6 +69,7 @@ CREATE TABLE IF NOT EXISTS "issue_reports" (
   "verifiedAt" TIMESTAMP(3),
   "reopenCount" INTEGER NOT NULL DEFAULT 0,
   "blockerAlertedAt" TIMESTAMP(3),
+  "confirmXpAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "issue_reports_pkey" PRIMARY KEY ("id")

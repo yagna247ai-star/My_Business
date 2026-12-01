@@ -5,6 +5,7 @@ import type { Ctx } from '@/lib/server/context';
 import { adminSetIdeaStatus, createIdea } from '@/lib/domain/ideas';
 import { adminUpdateIssue, createIssue, verifyFix } from '@/lib/domain/issues';
 import { XP } from '@/lib/domain/feedbackRewardsCore';
+import { rewardIssueConfirmed, settle } from '@/lib/domain/feedbackRewards';
 import { person, goodIdea, goodIssue } from './helpers/feedbackFixture';
 
 let admin: Ctx;
@@ -91,6 +92,26 @@ describe('a report confirmed: +10 once', () => {
     const r2 = await createIssue(u, goodIssue('Shared slot report two'));
     await adminUpdateIssue(admin, r2.issue.id, { status: 'acknowledged' });
     expect(await xp(u, 'issue_confirmed')).toBe(XP.issueConfirmed); // no fourth slot
+  });
+  it('AC-12: the once-only claim is confirmXpAt: two confirmations at the same moment pay once, and no text search is involved', async () => {
+    const u = await person('rewards.claim');
+    const r = await createIssue(u, goodIssue('Claimed once report here'));
+    expect((await prisma.issueReport.findUniqueOrThrow({ where: { id: r.issue.id } })).confirmXpAt).toBeNull();
+    const call = () => settle(tx => rewardIssueConfirmed(tx, { tenantId: u.tenantId, issueId: r.issue.id, reporterId: u.userId, actorId: admin.userId }));
+    const [a, b] = await Promise.all([call(), call()]);
+    expect([a.awarded, b.awarded].filter(Boolean)).toHaveLength(1);
+    expect(await xp(u, 'issue_confirmed')).toBe(XP.issueConfirmed);
+    expect((await prisma.issueReport.findUniqueOrThrow({ where: { id: r.issue.id } })).confirmXpAt).not.toBeNull();
+    expect((await call()).awarded).toBe(false);
+    expect(await xp(u, 'issue_confirmed')).toBe(XP.issueConfirmed);
+  });
+  it('AC-12: when the daily slots are full the claim is given back, so a later confirmation can still pay', async () => {
+    const u = await person('rewards.claimcap');
+    for (const n of ['one', 'two', 'three']) await createIdea(u, goodIdea(`Cap filler idea ${n}`));
+    const r = await createIssue(u, goodIssue('Capped confirmation report'));
+    await adminUpdateIssue(admin, r.issue.id, { status: 'acknowledged' });
+    expect(await xp(u, 'issue_confirmed')).toBe(0);
+    expect((await prisma.issueReport.findUniqueOrThrow({ where: { id: r.issue.id } })).confirmXpAt).toBeNull();
   });
   it('AC-12: an admin confirming their own report earns them nothing', async () => {
     const r = await createIssue(admin, goodIssue('Admin own report here'));

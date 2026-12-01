@@ -1795,6 +1795,7 @@ model Idea {
   mergedIntoId  String? // set when an admin merges this idea into another
   voteCount     Int       @default(0) // kept equal to the IdeaVote rows, inside one transaction
   cohortId      String? // copied from the author at submit time, for the admin filter only
+  hiddenAt      DateTime? // set by an admin: the idea is kept but no learner query returns it (staff still see it)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -1856,6 +1857,7 @@ model IssueReport {
   verifiedAt       DateTime?
   reopenCount      Int       @default(0)
   blockerAlertedAt DateTime?
+  confirmXpAt      DateTime? // claimed once, with updateMany where null, by the call that pays the "confirmed" XP
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 

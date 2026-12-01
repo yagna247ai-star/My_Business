@@ -9,7 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { awardXp } from './xp';
 import { evaluateBadges } from './badges';
 import { effectivePerms } from '@/lib/server/rbac';
-import { dayKey } from './feedbackCore';
+import { dayKey, ERASED } from './feedbackCore';
 import { XP, planSubmissionXp, slotKeysFor, ideaPlannedKey, type SlotPlan } from './feedbackRewardsCore';
 
 type Tx = PrismaClient | Prisma.TransactionClient;
@@ -45,7 +45,7 @@ export async function rewardIdeaSubmitted(tx: Tx, a: { tenantId: string; userId:
 
 /** +25 once, when the idea first reaches Planned or Shipped. Not capped. None for the admin's own idea. */
 export async function rewardIdeaPlanned(tx: Tx, a: { tenantId: string; ideaId: string; authorId: string; actorId: string }): Promise<Reward> {
-  if (a.actorId === a.authorId || await userIsStaff(tx, a.tenantId, a.authorId)) return NONE;
+  if (a.authorId === ERASED || a.actorId === a.authorId || await userIsStaff(tx, a.tenantId, a.authorId)) return NONE;
   const r = await awardXp(tx, { tenantId: a.tenantId, userId: a.authorId, amount: XP.ideaPlanned, source: 'idea_planned', idempotencyKey: ideaPlannedKey(a.ideaId), metadata: { ideaId: a.ideaId } });
   return { awarded: r.awarded, amount: r.amount, cappedToday: false, badges: await evaluateBadges(tx, a.tenantId, a.authorId) };
 }
@@ -53,15 +53,20 @@ export async function rewardIdeaPlanned(tx: Tx, a: { tenantId: string; ideaId: s
 /** Badge check after an idea ships (Shaper), whether or not XP was paid. */
 export const checkBadges = (tx: Tx, tenantId: string, userId: string) => evaluateBadges(tx, tenantId, userId);
 
-/** +10 when an admin confirms a report, from the same three daily slots. Once per report, even if it is reopened and confirmed again. */
+/**
+ * +10 when an admin confirms a report, from the same three daily slots. Once per report, even if it is reopened and confirmed again.
+ * The once-only mark is confirmXpAt on the report: it is claimed with "update where confirmXpAt is null", and only the call
+ * that changed a row may pay. If no slot was free (daily cap), the claim is given back so a later confirmation can still pay.
+ */
 export async function rewardIssueConfirmed(tx: Tx, a: { tenantId: string; issueId: string; reporterId: string; actorId: string }): Promise<Reward> {
-  if (a.actorId === a.reporterId) return NONE;
-  const paid = await tx.xpLedger.findFirst({ where: { tenantId: a.tenantId, userId: a.reporterId, source: 'issue_confirmed', metadata: { contains: `"issueId":"${a.issueId}"` } }, select: { id: true } });
+  if (a.reporterId === ERASED || a.actorId === a.reporterId) return NONE;
   const staff = await userIsStaff(tx, a.tenantId, a.reporterId);
-  const badges = staff ? [] : await evaluateBadges(tx, a.tenantId, a.reporterId);
-  if (paid || staff) return { ...NONE, badges };
+  if (staff) return NONE;
+  const claim = await tx.issueReport.updateMany({ where: { id: a.issueId, tenantId: a.tenantId, confirmXpAt: null }, data: { confirmXpAt: new Date() } });
+  if (claim.count !== 1) return { ...NONE, badges: await evaluateBadges(tx, a.tenantId, a.reporterId) };
   const { plan, awarded } = await payContribution(tx, { tenantId: a.tenantId, userId: a.reporterId, amount: XP.issueConfirmed, source: 'issue_confirmed', authorIsStaff: false, metadata: { issueId: a.issueId } });
-  return { awarded, amount: awarded ? plan.amount : 0, cappedToday: plan.reason === 'daily_cap', badges: awarded ? await evaluateBadges(tx, a.tenantId, a.reporterId) : badges };
+  if (!awarded) await tx.issueReport.updateMany({ where: { id: a.issueId, tenantId: a.tenantId }, data: { confirmXpAt: null } });
+  return { awarded, amount: awarded ? plan.amount : 0, cappedToday: plan.reason === 'daily_cap', badges: await evaluateBadges(tx, a.tenantId, a.reporterId) };
 }
 
 /**

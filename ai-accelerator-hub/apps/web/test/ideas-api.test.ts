@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
-import { adminGetIdea, adminListIdeas, adminSetIdeaStatus, createIdea, getIdea, listIdeas, mergeIdeas, similarIdeasFor, unvoteIdea, voteIdea } from '@/lib/domain/ideas';
+import { adminGetIdea, adminListIdeas, adminSetIdeaHidden, adminSetIdeaStatus, createIdea, getIdea, listIdeas, mergeIdeas, similarIdeasFor, unvoteIdea, voteIdea } from '@/lib/domain/ideas';
 import { person, goodIdea } from './helpers/feedbackFixture';
 
 let asha: Ctx, ravi: Ctx, meena: Ctx, admin: Ctx, otherTenant: Ctx;
@@ -124,6 +124,7 @@ describe('triage', () => {
     await mergeIdeas(admin, b.id, a.id);
     const A = await prisma.idea.findUniqueOrThrow({ where: { id: a.id } });
     expect(A.voteCount).toBe(2); // v1 (already there) + v2
+    expect(await prisma.ideaVote.count({ where: { ideaId: a.id, userId: asha.userId } })).toBe(0); // the survivor's author never gets a vote on her own idea
     expect(await prisma.ideaVote.count({ where: { ideaId: a.id } })).toBe(2);
     expect(await getIdea(ravi, b.id)).toEqual({ redirectTo: a.id });
     expect((await list(ravi)).ideas.some(i => i.id === b.id)).toBe(false);
@@ -134,5 +135,68 @@ describe('triage', () => {
     await expect(mergeIdeas(admin, a.id, a.id)).rejects.toMatchObject({ status: 400 });
     const detail = await adminGetIdea(admin, a.id);
     expect(detail.mergedIdeas.map(m => m.id).sort()).toEqual([b.id, c.id].sort());
+  });
+});
+
+describe('Reviewer fixes M4, M7, L8: other institutions, hidden ideas, the similar pool', () => {
+  it('M4: child tables have no institution column, so voting, unvoting and merging load the idea with the caller\'s institution first', async () => {
+    const home = (await createIdea(asha, goodIdea('Home institution idea one'))).idea;
+    const home2 = (await createIdea(ravi, goodIdea('Home institution idea two'))).idea;
+    const away = (await createIdea(otherTenant, goodIdea('Away institution idea one'))).idea;
+    const adminAway = { ...admin, tenantId: otherTenant.tenantId, tenantSlug: otherTenant.tenantSlug, tenantName: otherTenant.tenantName };
+    await voteIdea(meena, home.id);
+    const votes = () => prisma.ideaVote.count({ where: { ideaId: { in: [home.id, home2.id, away.id] } } });
+    const before = await votes();
+    await expect(voteIdea(otherTenant, home.id)).rejects.toMatchObject({ status: 404 });
+    await expect(unvoteIdea(otherTenant, home.id)).rejects.toMatchObject({ status: 404 });
+    await expect(mergeIdeas(adminAway, home2.id, away.id)).rejects.toMatchObject({ status: 404 }); // "from" belongs to another institution
+    await expect(mergeIdeas(admin, home2.id, away.id)).rejects.toMatchObject({ status: 404 }); // "into" belongs to another institution
+    await expect(mergeIdeas(admin, away.id, home2.id)).rejects.toMatchObject({ status: 404 });
+    expect(await votes()).toBe(before);
+    expect((await prisma.idea.findUniqueOrThrow({ where: { id: home.id } })).voteCount).toBe(1);
+    expect(await prisma.idea.findMany({ where: { id: { in: [home.id, home2.id, away.id] }, mergedIntoId: { not: null } } })).toHaveLength(0);
+  });
+  it('M7: a hidden idea is gone from every learner query, even its author\'s, and staff can still see and restore it', async () => {
+    const { idea } = await createIdea(asha, goodIdea('Idea an admin will hide'));
+    await voteIdea(ravi, idea.id);
+    await expect(adminSetIdeaHidden(ravi, idea.id, true)).rejects.toMatchObject({ status: 403 });
+    expect(await adminSetIdeaHidden(admin, idea.id, true)).toMatchObject({ ok: true, hidden: true });
+    for (const who of [asha, ravi]) {
+      expect((await list(who)).ideas.some(i => i.id === idea.id)).toBe(false);
+      await expect(getIdea(who, idea.id)).rejects.toMatchObject({ status: 404 });
+    }
+    expect((await list(asha, { mine: true })).ideas.some(i => i.id === idea.id)).toBe(false);
+    await expect(voteIdea(meena, idea.id)).rejects.toMatchObject({ status: 404 });
+    await expect(unvoteIdea(ravi, idea.id)).rejects.toMatchObject({ status: 404 });
+    expect((await similarIdeasFor(asha, 'Idea an admin will hide')).similar.some(s => s.id === idea.id)).toBe(false);
+    expect((await adminGetIdea(admin, idea.id)).idea).toMatchObject({ hidden: true });
+    await expect(adminSetIdeaHidden({ ...admin, tenantId: otherTenant.tenantId }, idea.id, false)).rejects.toMatchObject({ status: 404 });
+    expect(await adminSetIdeaHidden(admin, idea.id, false)).toMatchObject({ ok: true, hidden: false });
+    expect((await list(ravi)).ideas.some(i => i.id === idea.id)).toBe(true);
+    const actions = (await prisma.auditLog.findMany({ where: { resourceType: 'Idea', resourceId: idea.id }, select: { action: true } })).map(a => a.action);
+    expect(actions).toEqual(expect.arrayContaining(['idea.hide', 'idea.unhide']));
+  });
+  it('M7: a hidden idea cannot be the target of a merge', async () => {
+    const a = (await createIdea(asha, goodIdea('Hidden merge target idea'))).idea, b = (await createIdea(ravi, goodIdea('Merge into hidden one'))).idea;
+    await adminSetIdeaHidden(admin, a.id, true);
+    await expect(mergeIdeas(admin, b.id, a.id)).rejects.toMatchObject({ status: 404 });
+  });
+  it('M7: the reason for a decline is not shown to the rest of the institution after the idea is looked at again', async () => {
+    const { idea } = await createIdea(asha, goodIdea('Idea declined then reopened'));
+    await adminSetIdeaStatus(admin, idea.id, { status: 'declined', reason: 'PRIVATE-REASON-TEXT' });
+    await adminSetIdeaStatus(admin, idea.id, { status: 'under_review' });
+    const seen = async (c: Ctx) => JSON.stringify(await getIdea(c, idea.id));
+    expect(await seen(ravi)).not.toMatch(/PRIVATE-REASON-TEXT/);
+    expect(await seen(asha)).toMatch(/PRIVATE-REASON-TEXT/);
+    expect(await seen(admin)).toMatch(/PRIVATE-REASON-TEXT/);
+  });
+  it('L8: a declined idea is left out of the similar-ideas check', async () => {
+    const live = (await createIdea(asha, goodIdea('Offline lesson downloads please'))).idea;
+    const gone = (await createIdea(asha, goodIdea('Offline lesson downloads wanted'))).idea;
+    await adminSetIdeaStatus(admin, gone.id, { status: 'declined', reason: 'Not now' });
+    const ids = (await similarIdeasFor(ravi, 'Offline lesson downloads')).similar.map(s => s.id);
+    expect(ids).toContain(live.id);
+    expect(ids).not.toContain(gone.id);
+    expect((await similarIdeasFor(asha, 'Offline lesson downloads')).similar.map(s => s.id)).not.toContain(gone.id); // not even the author's own declined idea
   });
 });

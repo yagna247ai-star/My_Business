@@ -33,6 +33,12 @@ describe('reporting', () => {
     expect(row.lastError).not.toMatch(/asha@example\.com|sk-ant-api03/);
     expect((await createIssue(asha, goodIssue('No error text sent'))).issue.lastError).toBeNull();
   });
+  it('AC-7/AC-11: addresses inside the last error lose their query string and fragment', async () => {
+    const r = await createIssue(asha, goodIssue('Error text with address', { lastError: 'Failed to fetch https://hub.example.in/api/v1/me?token=SECRETVALUE123&x=1#frag and /levels/DA02?session=abc999' }));
+    const row = await prisma.issueReport.findUniqueOrThrow({ where: { id: r.issue.id } });
+    expect(row.lastError).toContain('https://hub.example.in/api/v1/me');
+    expect(row.lastError).not.toMatch(/SECRETVALUE123|abc999|#frag/);
+  });
   it('AC-11: short text is refused, and a person cannot have more than 20 open reports', async () => {
     await expect(createIssue(asha, goodIssue('abc'))).rejects.toMatchObject({ status: 400 });
     const busy = await person('issues.busy');
@@ -108,16 +114,38 @@ describe('Blocker alert', () => {
   it('AC-8: tenant admins and Super Admins are told once, never the reporter, and not twice', async () => {
     const sup = await person('issues.super');
     await prisma.user.update({ where: { id: sup.userId }, data: { globalRole: 'super_admin' } });
-    const recipients = await blockerRecipients(asha.tenantId);
+    const { home: recipients } = await blockerRecipients(asha.tenantId);
     expect(recipients).toEqual(expect.arrayContaining([admin.userId, admin2.userId, sup.userId]));
     expect(recipients).not.toContain(asha.userId);
     const r = await createIssue(asha, goodIssue('A blocker for the alert', { severity: 'blocker' }));
-    const count = () => prisma.notification.count({ where: { template: 'issue_blocker', payload: { contains: r.issue.id } } });
+    const count = () => prisma.notification.count({ where: { template: 'issue_blocker', tenantId: asha.tenantId, payload: { contains: r.issue.id } } });
     expect(await count()).toBe(recipients.length);
     expect(await alertBlocker(asha.tenantId, r.issue.id)).toBe(false); // already alerted
     await adminUpdateIssue(admin, r.issue.id, { severity: 'blocker' }); // same severity: no second alert
     expect(await count()).toBe(recipients.length);
     expect((await prisma.issueReport.findUniqueOrThrow({ where: { id: r.issue.id } })).blockerAlertedAt).not.toBeNull();
+  });
+  it('AC-15: a Super Admin working in another institution still sees the blocker, without a link; their home alert has the link', async () => {
+    const supRole = await prisma.user.update({ where: { id: (await person('issues.super3')).userId }, data: { globalRole: 'super_admin' } });
+    const viaMember = await person('issues.supermember');
+    await prisma.membership.updateMany({ where: { userId: viaMember.userId, tenantId: viaMember.tenantId }, data: { roleId: (await prisma.role.findUniqueOrThrow({ where: { code: 'super_admin' } })).id } });
+    const r = await createIssue(asha, goodIssue('Blocker seen across institutions', { severity: 'blocker' }));
+    const at = (tenantId: string, userId: string) => prisma.notification.findMany({ where: { template: 'issue_blocker', tenantId, userId, payload: { contains: r.issue.id } } });
+    for (const sup of [supRole.id, viaMember.userId]) {
+      const home = await at(asha.tenantId, sup); expect(home).toHaveLength(1);
+      expect(JSON.parse(home[0].payload ?? '{}').href).toBe(`/admin/issues/${r.issue.id}`);
+      const away = await at(otherTenant.tenantId, sup); expect(away).toHaveLength(1);
+      const p = JSON.parse(away[0].payload ?? '{}');
+      expect(p.href).toBeUndefined();
+      expect(p.title).toContain(asha.tenantName);
+      expect(p.body).toMatch(/Switch to/);
+    }
+    // an ordinary institution admin is told in their own institution only, and never in another one
+    expect(await at(asha.tenantId, admin.userId)).toHaveLength(1);
+    expect(await at(otherTenant.tenantId, admin.userId)).toHaveLength(0);
+    expect(await at(asha.tenantId, asha.userId)).toHaveLength(0);
+    expect(await alertBlocker(asha.tenantId, r.issue.id)).toBe(false);
+    expect(await at(otherTenant.tenantId, supRole.id)).toHaveLength(1); // no second copy
   });
   it('AC-8: raising a report to Blocker later alerts once', async () => {
     const r = await createIssue(asha, goodIssue('Raised to blocker later', { severity: 'minor' }));

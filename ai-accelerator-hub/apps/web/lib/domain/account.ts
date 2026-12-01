@@ -156,6 +156,22 @@ export async function updateSettings(ctx: Ctx, input: z.infer<typeof settingsSch
   });
 }
 
+/** The person's own ideas, the ideas they voted for, and their issue reports (public history only: no internal notes, assignee or release text). */
+async function exportFeedback(ctx: Ctx) {
+  const [ideas, votes, reports] = await Promise.all([
+    prisma.idea.findMany({ where: { tenantId: ctx.tenantId, authorId: ctx.userId }, orderBy: { createdAt: 'asc' }, select: { id: true, title: true, body: true, area: true, status: true, declineReason: true, publicNote: true, shippedNote: true, shippedAt: true, voteCount: true, createdAt: true } }),
+    prisma.ideaVote.findMany({ where: { userId: ctx.userId, idea: { tenantId: ctx.tenantId } }, orderBy: { createdAt: 'asc' }, select: { ideaId: true, createdAt: true, idea: { select: { title: true } } } }),
+    prisma.issueReport.findMany({ where: { tenantId: ctx.tenantId, reporterId: ctx.userId }, orderBy: { createdAt: 'asc' }, select: { id: true, title: true, actual: true, expected: true, severity: true, status: true, pageUrl: true, role: true, device: true, lastError: true, createdAt: true, events: { orderBy: { createdAt: 'asc' }, select: { fromStatus: true, toStatus: true, note: true, createdAt: true } } } }),
+  ]);
+  const shots = await prisma.feedbackFile.findMany({ where: { OR: [{ kind: 'idea', parentId: { in: ideas.map(i => i.id) } }, { kind: 'issue', parentId: { in: reports.map(r => r.id) } }] }, select: { kind: true, parentId: true, fileId: true } });
+  const of = (kind: string, id: string) => shots.filter(s => s.kind === kind && s.parentId === id).map(s => s.fileId);
+  return {
+    ideas: ideas.map(i => ({ ...i, screenshotFileIds: of('idea', i.id) })),
+    ideaVotes: votes.map(v => ({ ideaId: v.ideaId, ideaTitle: v.idea.title, votedAt: v.createdAt })),
+    issueReports: reports.map(r => ({ ...r, screenshotFileIds: of('issue', r.id) })),
+  };
+}
+
 export async function exportMyData(ctx: Ctx) {
   const where = { tenantId: ctx.tenantId, userId: ctx.userId };
   const [user, settings, enrollments, progress, submissions, xp, streak, badges, notifications, ai] = await Promise.all([
@@ -168,8 +184,9 @@ export async function exportMyData(ctx: Ctx) {
     prisma.notification.findMany({ where }), prisma.aiConversation.findMany({ where, include: { messages: { select: { role: true, contentMd: true, createdAt: true } } } }),
   ]);
   const [learnerProfile, agentLabRuns, helpRequests] = await Promise.all([prisma.learnerProfile.findUnique({ where: { tenantId_userId: where } }), prisma.agentLabRun.findMany({ where }), prisma.helpRequest.findMany({ where: { tenantId: where.tenantId, learnerId: where.userId }, include: { messages: true } })]);
+  const feedback = await exportFeedback(ctx);
   await audit(prisma, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'privacy.data_exported', resourceType: 'User', resourceId: ctx.userId });
-  return { exportedAt: new Date().toISOString(), institution: ctx.tenantName, user, settings, enrollments, progress, submissions, xpLedger: xp, streak, badges, notifications, aiConversations: ai, learnerProfile, agentLabRuns, helpRequests };
+  return { exportedAt: new Date().toISOString(), institution: ctx.tenantName, user, settings, enrollments, progress, submissions, xpLedger: xp, streak, badges, notifications, aiConversations: ai, learnerProfile, agentLabRuns, helpRequests, ...feedback };
 }
 
 export async function requestDeletion(ctx: Ctx) {

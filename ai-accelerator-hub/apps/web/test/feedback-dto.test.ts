@@ -44,9 +44,14 @@ describe('Learner responses are built field by field (AC-9)', () => {
   it('AC-4: a merged idea points to its survivor', () => {
     expect(toLearnerIdea({ ...ideaRow, mergedIntoId: 'd9' }, { viewerId: 'u2', viewerIsAdmin: false, author: null, voted: false }).mergedInto).toBe('d9');
   });
+  it('M7: the learner idea carries no hidden flag even when the row has one', () => {
+    const dto = toLearnerIdea({ ...ideaRow, hiddenAt: new Date('2026-12-03') }, { viewerId: 'u2', viewerIsAdmin: false, author: null, voted: false });
+    expect(JSON.stringify(dto)).not.toMatch(/hidden/i);
+  });
   it('admins see the real name, the cohort, the assignee and the internal notes', () => {
     const idea = toAdminIdea(ideaRow, { name: 'Asha Rao', leaderboardVisibility: 'private', ageBand: 'minor' });
-    expect(idea).toMatchObject({ author: 'Asha Rao', cohortId: 'COHORT-SECRET' });
+    expect(idea).toMatchObject({ author: 'Asha Rao', cohortId: 'COHORT-SECRET', hidden: false });
+    expect(toAdminIdea({ ...ideaRow, hiddenAt: new Date('2026-12-03') }, null).hidden).toBe(true);
     const issue = toAdminIssue(issueRow, { reporter: 'Asha Rao', assignee: 'Ravi', notes: [{ id: 'n1', body: SECRET, authorId: 'staff-9', authorName: 'Ravi', createdAt: new Date('2026-12-02') }] });
     expect(issue).toMatchObject({ reporter: 'Asha Rao', assignee: 'Ravi', assigneeId: 'staff-9', releaseRef: 'abc1234' });
     expect(issue.notes[0].body).toBe(SECRET);

@@ -24,8 +24,8 @@ export async function person(tag: string, opts: { admin?: boolean; birthYear?: n
 }
 
 let n = 0;
-export const imageFile = (ctx: Ctx, over: Partial<{ mime: string; avStatus: string; entityType: string | null; entityId: string | null; ownerId: string; tenantId: string }> = {}) =>
-  prisma.file.create({ data: { tenantId: over.tenantId ?? ctx.tenantId, ownerId: over.ownerId ?? ctx.userId, s3Key: `test/fb/${Date.now()}-${++n}.png`, mime: over.mime ?? 'image/png', sizeBytes: 100, avStatus: over.avStatus ?? 'validated', entityType: over.entityType ?? null, entityId: over.entityId ?? null } });
+export const imageFile = (ctx: Ctx, over: Partial<{ mime: string; avStatus: string; entityType: string | null; entityId: string | null; ownerId: string; tenantId: string; sizeBytes: number }> = {}) =>
+  prisma.file.create({ data: { tenantId: over.tenantId ?? ctx.tenantId, ownerId: over.ownerId ?? ctx.userId, s3Key: `test/fb/${Date.now()}-${++n}.png`, mime: over.mime ?? 'image/png', sizeBytes: over.sizeBytes ?? 100, avStatus: over.avStatus ?? 'validated', entityType: over.entityType ?? null, entityId: over.entityId ?? null } });
 
 export const goodIdea = (title: string, extra: Record<string, unknown> = {}) => ({ title, body: 'A clear description of what would help and why it matters.', area: 'tools' as const, ...extra });
 export const goodIssue = (title: string, extra: Record<string, unknown> = {}) => ({ title, actual: 'I pressed the button and nothing happened at all.', severity: 'minor' as const, ...extra });

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   IDEA_STATUSES, ISSUE_STATUSES, canMoveIdea, canMoveIssue, similarity, similarIdeas, cleanPath, cleanDevice, cleanText,
-  resolveMergeTarget, canMerge, slotKey, dayKey, authorLabel, monthStartIst,
+  resolveMergeTarget, canMerge, slotKey, dayKey, authorLabel, monthStartIst, stripUrlQueries, mayReadFeedbackFile, ERASED, LIMITS,
 } from '@/lib/domain/feedbackCore';
 
 describe('Ideas and issues: pure rules (docs/specs/LEARNER_IDEAS_AND_ISSUES_SPEC.md)', () => {
@@ -121,5 +121,28 @@ describe('Ideas and issues: pure rules (docs/specs/LEARNER_IDEAS_AND_ISSUES_SPEC
     expect(monthStartIst(new Date('2026-12-15T10:00:00Z')).toISOString()).toBe('2026-11-30T18:30:00.000Z');
     expect(monthStartIst(new Date('2026-11-30T18:29:59Z')).toISOString()).toBe('2026-10-31T18:30:00.000Z'); // still 30 Nov in India
     expect(monthStartIst(new Date('2026-11-30T18:30:00Z')).toISOString()).toBe('2026-11-30T18:30:00.000Z'); // 1 Dec 00:00 IST
+  });
+
+  it('L1: addresses in an error message lose their query string and fragment; the rest of the text stays', () => {
+    expect(stripUrlQueries('Failed to fetch https://hub.example.in/api/v1/me?token=abc123&x=1#top now')).toBe('Failed to fetch https://hub.example.in/api/v1/me now');
+    expect(stripUrlQueries('GET http://localhost:3000/levels/DA02#frag failed')).toBe('GET http://localhost:3000/levels/DA02 failed');
+    expect(stripUrlQueries('at /levels/DA02/days/3?session=s3cret failed')).toBe('at /levels/DA02/days/3 failed');
+    expect(stripUrlQueries('("https://x.in/a?k=v")')).toBe('("https://x.in/a")');
+    expect(stripUrlQueries('TypeError: x is undefined')).toBe('TypeError: x is undefined');
+    expect(stripUrlQueries('see https://x.in/docs and /levels/DA02')).toBe('see https://x.in/docs and /levels/DA02');
+    expect(stripUrlQueries('')).toBe('');
+  });
+
+  it('L4: the owner can open a screenshot; an admin only once it is attached; nobody else', () => {
+    expect(mayReadFeedbackFile({ isOwner: true, isAdmin: false, attached: false })).toBe(true);
+    expect(mayReadFeedbackFile({ isOwner: false, isAdmin: true, attached: true })).toBe(true);
+    expect(mayReadFeedbackFile({ isOwner: false, isAdmin: true, attached: false })).toBe(false);
+    expect(mayReadFeedbackFile({ isOwner: false, isAdmin: false, attached: true })).toBe(false);
+  });
+
+  it('L2/M6: the screenshot cap is 5 MB and the erased-author id is a fixed word no user can have', () => {
+    expect(LIMITS.fileBytes).toBe(5 * 1024 * 1024);
+    expect(ERASED).toBe('erased');
+    expect(ERASED).not.toMatch(/^c[a-z0-9]{24}$/); // never looks like a generated user id
   });
 });

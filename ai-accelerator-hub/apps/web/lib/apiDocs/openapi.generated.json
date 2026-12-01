@@ -1618,33 +1618,48 @@
      "content": {
       "application/json": {
        "schema": {
-        "type": "object",
-        "properties": {
-         "status": {
-          "type": "string",
-          "enum": [
-           "new",
-           "under_review",
-           "planned",
-           "shipped",
-           "declined"
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "status": {
+            "type": "string",
+            "enum": [
+             "new",
+             "under_review",
+             "planned",
+             "shipped",
+             "declined"
+            ]
+           },
+           "reason": {
+            "type": "string",
+            "maxLength": 300
+           },
+           "publicNote": {
+            "type": "string",
+            "maxLength": 500
+           },
+           "shippedNote": {
+            "type": "string",
+            "maxLength": 500
+           }
+          },
+          "required": [
+           "status"
           ]
          },
-         "reason": {
-          "type": "string",
-          "maxLength": 300
-         },
-         "publicNote": {
-          "type": "string",
-          "maxLength": 500
-         },
-         "shippedNote": {
-          "type": "string",
-          "maxLength": 500
+         {
+          "type": "object",
+          "properties": {
+           "hidden": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "hidden"
+          ]
          }
-        },
-        "required": [
-         "status"
         ]
        }
       }

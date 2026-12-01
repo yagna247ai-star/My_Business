@@ -8,7 +8,7 @@ type Author = { name: string | null; leaderboardVisibility?: string | null; ageB
 
 export type IdeaRow = {
   id: string; authorId: string; title: string; body: string; area: string; status: string; declineReason: string | null; publicNote: string | null; shippedNote: string | null;
-  shippedAt: Date | null; mergedIntoId: string | null; voteCount: number; cohortId: string | null; createdAt: Date; updatedAt: Date;
+  shippedAt: Date | null; mergedIntoId: string | null; voteCount: number; cohortId: string | null; hiddenAt?: Date | null; createdAt: Date; updatedAt: Date;
 };
 export type IssueRow = {
   id: string; reporterId: string; title: string; actual: string; expected: string | null; severity: string; status: string; pageUrl: string | null; role: string | null; device: string | null;
@@ -27,7 +27,7 @@ export function toLearnerIdea(r: IdeaRow, v: { viewerId: string; viewerIsAdmin: 
 
 export const toAdminIdea = (r: IdeaRow, author: Author) => ({
   id: r.id, title: r.title, body: r.body, area: r.area, status: r.status, declineReason: r.declineReason, publicNote: r.publicNote, shippedNote: r.shippedNote, shippedAt: r.shippedAt,
-  voteCount: r.voteCount, mergedInto: r.mergedIntoId, cohortId: r.cohortId, authorId: r.authorId, author: authorLabel(author, true), createdAt: r.createdAt, updatedAt: r.updatedAt,
+  voteCount: r.voteCount, mergedInto: r.mergedIntoId, cohortId: r.cohortId, hidden: !!r.hiddenAt, authorId: r.authorId, author: authorLabel(author, true), createdAt: r.createdAt, updatedAt: r.updatedAt,
 });
 
 function parseDevice(raw: string | null): { browser?: string; version?: string; os?: string; screen?: string } | null {

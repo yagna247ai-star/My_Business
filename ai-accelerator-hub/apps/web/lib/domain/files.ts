@@ -16,6 +16,7 @@ import { badRequest, forbidden, notConfigured, notFound } from '@/lib/server/err
 import { audit } from '@/lib/server/audit';
 import { readImage, sha256 } from './imageProof';
 import { scanPlan, servable, storageDriver } from './uploadPolicy';
+import { mayReadFeedbackFile } from './feedbackCore';
 import { put as blobPut, get as blobGet } from '@vercel/blob';
 
 const ALLOW: Record<string, string[]> = {
@@ -119,8 +120,12 @@ export async function readFile(ctx: Ctx, fileId: string) {
   const moderator = hasPerm(ctx, 'community:moderate');
   const labReviewer = (f.entityType === 'agent_lab' || f.entityType === 'level_evidence') && hasPerm(ctx, 'review:read'); // Agent Lab and domain-journey screenshots are reviewed proof
   const avatar = f.entityType === 'avatar'; // profile photos are visible to everyone in the same tenant, once scanned
-  const feedbackStaff = (f.entityType === 'idea' || f.entityType === 'issue') && hasPerm(ctx, 'institute:manage'); // screenshots on ideas and reports: the author and admins only
-  if (f.ownerId !== ctx.userId && !moderator && !labReviewer && !avatar && !feedbackStaff) throw notFound('File not found.');
+  if (f.entityType === 'idea' || f.entityType === 'issue') {
+    // Screenshots on ideas and reports: the uploader, and admins once the file is attached. Not moderators, and not on the free-text tag alone.
+    const isAdmin = hasPerm(ctx, 'institute:manage');
+    const attached = isAdmin && f.ownerId !== ctx.userId ? !!(await prisma.feedbackFile.findFirst({ where: { fileId: f.id }, select: { id: true } })) : false;
+    if (!mayReadFeedbackFile({ isOwner: f.ownerId === ctx.userId, isAdmin, attached })) throw notFound('File not found.');
+  } else if (f.ownerId !== ctx.userId && !moderator && !labReviewer && !avatar) throw notFound('File not found.');
   const ok = servable({ avStatus: f.avStatus, mime: f.mime, production: process.env.NODE_ENV === 'production' });
   if (!ok.ok) throw forbidden(ok.reason);
   const bytes = await loadBytes(f.s3Key, f.bucket);

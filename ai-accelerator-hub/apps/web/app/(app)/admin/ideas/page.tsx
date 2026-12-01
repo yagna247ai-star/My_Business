@@ -41,7 +41,7 @@ async function AdminIdeas({ searchParams }: { searchParams: Promise<SP> }) {
     {ideas.length ? <div className="table-wrap card" style={{ marginTop: 16 }}><table className="table">
       <thead><tr><th scope="col"><Tr>Idea</Tr></th><th scope="col"><Tr>Votes</Tr></th><th scope="col"><Tr>Area</Tr></th><th scope="col"><Tr>Status</Tr></th><th scope="col"><Tr>From</Tr></th><th scope="col"><Tr>Date</Tr></th></tr></thead>
       <tbody>{ideas.map(i => <tr key={i.id}>
-        <td><Link className="link" href={`/admin/ideas/${i.id}`}>{i.title}</Link></td><td>{i.voteCount}</td><td><Tv v={areaLabel(i.area)} /></td>
+        <td><Link className="link" href={`/admin/ideas/${i.id}`}>{i.title}</Link>{i.hidden && <> <span className="badge badge-warn xs"><Tr>Hidden</Tr></span></>}</td><td>{i.voteCount}</td><td><Tv v={areaLabel(i.area)} /></td>
         <td><span className={`badge ${ideaTone(i.status)}`}><Tv v={ideaLabel(i.status)} /></span></td><td>{i.author}</td><td>{fmtDay(i.createdAt)}</td></tr>)}</tbody>
     </table></div> : <p className="callout" style={{ marginTop: 16 }}><Tr>No ideas match.</Tr></p>}
     {(page > 1 || hasMore) && <nav className="row gap-8" aria-label={t('Pages')} style={{ marginTop: 16 }}>

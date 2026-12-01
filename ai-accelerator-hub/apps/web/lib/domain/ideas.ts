@@ -10,7 +10,7 @@ import { hasPerm, type Ctx } from '@/lib/server/context';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/server/errors';
 import { audit, notify } from '@/lib/server/audit';
 import {
-  IDEA_AREAS, IDEA_LABEL, IDEA_STATUSES, LIMITS, canMerge, canMoveIdea, monthStartIst, resolveMergeTarget, similarIdeas,
+  ERASED, IDEA_AREAS, IDEA_LABEL, IDEA_STATUSES, LIMITS, canMerge, canMoveIdea, monthStartIst, resolveMergeTarget, similarIdeas,
 } from './feedbackCore';
 import { cleanFields, cleanSubmission } from './feedbackText';
 import { toAdminIdea, toLearnerIdea } from './feedbackDto';
@@ -42,6 +42,7 @@ export const setIdeaStatusSchema = z.object({
   publicNote: z.string().max(LIMITS.publicNote).optional(),
   shippedNote: z.string().max(LIMITS.publicNote).optional(),
 });
+export const setIdeaHiddenSchema = z.object({ hidden: z.boolean() });
 export const mergeIdeaSchema = z.object({ intoId: z.string().min(1).max(60) });
 
 type Viewer = { viewerId: string; viewerIsAdmin: boolean };
@@ -62,9 +63,12 @@ async function present(ctx: Ctx, rows: Parameters<typeof toLearnerIdea>[0][], op
   });
 }
 
-/** What a learner may see in lists: merged ideas are hidden, Declined ones only to their author and staff. */
+/**
+ * What a learner may see in lists: merged ideas are left out, Declined ones show only to their author and staff, and an idea an
+ * admin has hidden (hiddenAt set) shows to nobody here, the author included. Admin screens have their own queries.
+ */
 const visibleTo = (ctx: Ctx): Prisma.IdeaWhereInput => ({
-  tenantId: ctx.tenantId, mergedIntoId: null,
+  tenantId: ctx.tenantId, mergedIntoId: null, hiddenAt: null,
   ...(isStaff(ctx) ? {} : { OR: [{ status: { not: 'declined' } }, { authorId: ctx.userId }] }),
 });
 
@@ -85,7 +89,7 @@ export async function listIdeas(ctx: Ctx, f: z.infer<typeof listIdeasSchema>) {
 /** One idea. A merged idea answers with where it went, so an old link still lands somewhere useful. */
 export async function getIdea(ctx: Ctx, id: string) {
   const idea = await prisma.idea.findFirst({ where: { id, tenantId: ctx.tenantId } });
-  if (!idea) throw notFound('Idea not found.');
+  if (!idea || (idea.hiddenAt && !isStaff(ctx))) throw notFound('Idea not found.');
   if (idea.mergedIntoId) {
     const chain = await prisma.idea.findMany({ where: { tenantId: ctx.tenantId, mergedIntoId: { not: null } }, select: { id: true, mergedIntoId: true } });
     const parent = new Map(chain.map(c => [c.id, c.mergedIntoId]));
@@ -96,14 +100,17 @@ export async function getIdea(ctx: Ctx, id: string) {
     present(ctx, [idea], { withFiles: true }),
     prisma.ideaStatusEvent.findMany({ where: { ideaId: idea.id }, orderBy: { createdAt: 'asc' }, select: { fromStatus: true, toStatus: true, note: true, createdAt: true } }),
   ]);
-  return { idea: dto, history: events.map(e => ({ from: e.fromStatus, to: e.toStatus, note: e.note, at: e.createdAt })) };
+  // A decline reason is for the author and staff. After a Declined idea is looked at again, the rest of the institution sees the move but not the reason.
+  const seesReason = isStaff(ctx) || idea.authorId === ctx.userId;
+  return { idea: dto, history: events.map(e => ({ from: e.fromStatus, to: e.toStatus, note: e.toStatus === 'declined' && !seesReason ? null : e.note, at: e.createdAt })) };
 }
 
 /** The title check before saving (item 1): the 5 most similar of the newest 200 ideas the person may see. */
 export async function similarIdeasFor(ctx: Ctx, title: string) {
   const t = cleanSubmission(title, LIMITS.ideaTitle[1]).text;
   if (t.length < 3) return { similar: [] };
-  const pool = await prisma.idea.findMany({ where: visibleTo(ctx), orderBy: { createdAt: 'desc' }, take: 200, select: { id: true, title: true, voteCount: true, status: true } });
+  // Declined ideas are left out for everyone: nobody should be pointed at an idea the team already turned down.
+  const pool = await prisma.idea.findMany({ where: { AND: [visibleTo(ctx), { status: { not: 'declined' } }] }, orderBy: { createdAt: 'desc' }, take: 200, select: { id: true, title: true, voteCount: true, status: true } });
   return { similar: similarIdeas(t, pool).map(s => ({ id: s.id, title: s.title, voteCount: s.voteCount, status: s.status, score: s.score })) };
 }
 
@@ -127,8 +134,9 @@ export async function createIdea(ctx: Ctx, input: z.infer<typeof createIdeaSchem
 }
 
 export async function voteIdea(ctx: Ctx, id: string) {
-  const idea = await prisma.idea.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { id: true, authorId: true, status: true, mergedIntoId: true } });
-  if (!idea || (idea.status === 'declined' && idea.authorId !== ctx.userId && !isStaff(ctx))) throw notFound('Idea not found.');
+  // The idea is loaded with the caller's institution first: IdeaVote has no tenantId, so this is the check that keeps votes inside one institution.
+  const idea = await prisma.idea.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { id: true, authorId: true, status: true, mergedIntoId: true, hiddenAt: true } });
+  if (!idea || idea.hiddenAt || (idea.status === 'declined' && idea.authorId !== ctx.userId && !isStaff(ctx))) throw notFound('Idea not found.');
   if (idea.authorId === ctx.userId) throw badRequest('You cannot vote for your own idea.');
   if (idea.mergedIntoId) throw badRequest('This idea was merged into another one. Vote there.');
   if (idea.status === 'shipped') throw badRequest('This idea has already shipped.');
@@ -136,19 +144,19 @@ export async function voteIdea(ctx: Ctx, id: string) {
   return prisma.$transaction(async tx => {
     // createMany + skipDuplicates: a second tap finds the row and does nothing. A unique-key error would abort the transaction.
     const made = await tx.ideaVote.createMany({ data: [{ ideaId: id, userId: ctx.userId }], skipDuplicates: true });
-    if (made.count > 0) await tx.idea.update({ where: { id }, data: { voteCount: { increment: 1 } } });
-    const now = await tx.idea.findUniqueOrThrow({ where: { id }, select: { voteCount: true } });
+    if (made.count > 0) await tx.idea.update({ where: { id, tenantId: ctx.tenantId }, data: { voteCount: { increment: 1 } } });
+    const now = await tx.idea.findFirstOrThrow({ where: { id, tenantId: ctx.tenantId }, select: { voteCount: true } });
     return { voted: true, voteCount: now.voteCount };
   });
 }
 
 export async function unvoteIdea(ctx: Ctx, id: string) {
-  const idea = await prisma.idea.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { id: true } });
-  if (!idea) throw notFound('Idea not found.');
+  const idea = await prisma.idea.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { id: true, hiddenAt: true } });
+  if (!idea || idea.hiddenAt) throw notFound('Idea not found.');
   return prisma.$transaction(async tx => {
     const gone = await tx.ideaVote.deleteMany({ where: { ideaId: id, userId: ctx.userId } });
-    if (gone.count > 0) await tx.idea.update({ where: { id }, data: { voteCount: { decrement: gone.count } } });
-    const now = await tx.idea.findUniqueOrThrow({ where: { id }, select: { voteCount: true } });
+    if (gone.count > 0) await tx.idea.update({ where: { id, tenantId: ctx.tenantId }, data: { voteCount: { decrement: gone.count } } });
+    const now = await tx.idea.findFirstOrThrow({ where: { id, tenantId: ctx.tenantId }, select: { voteCount: true } });
     return { voted: false, voteCount: now.voteCount };
   });
 }
@@ -156,7 +164,7 @@ export async function unvoteIdea(ctx: Ctx, id: string) {
 /** "You asked, we built": the ideas that shipped this month (India calendar), newest first. Titles and the team's note only. */
 export async function shippedThisMonth(ctx: Ctx) {
   const rows = await prisma.idea.findMany({
-    where: { tenantId: ctx.tenantId, status: 'shipped', mergedIntoId: null, shippedAt: { gte: monthStartIst(new Date()) } },
+    where: { tenantId: ctx.tenantId, status: 'shipped', mergedIntoId: null, hiddenAt: null, shippedAt: { gte: monthStartIst(new Date()) } },
     orderBy: { shippedAt: 'desc' }, take: 3, select: { id: true, title: true, shippedNote: true, shippedAt: true },
   });
   return rows;
@@ -218,7 +226,7 @@ export async function adminSetIdeaStatus(ctx: Ctx, id: string, input: z.infer<ty
     if (done.count !== 1) throw conflict('Someone else just changed this idea. Refresh and try again.');
     await tx.ideaStatusEvent.create({ data: { ideaId: id, actorId: ctx.userId, fromStatus: idea.status, toStatus: to, note: to === 'declined' ? reason : (publicNote || shippedNote || null) } });
     await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'idea.status', resourceType: 'Idea', resourceId: id, before: { status: idea.status }, after: { status: to } });
-    if (idea.authorId !== ctx.userId) {
+    if (idea.authorId !== ctx.userId && idea.authorId !== ERASED) {
       await notify(tx, ctx.tenantId, idea.authorId, 'idea_status', {
         title: to === 'shipped' ? 'Your idea shipped' : to === 'planned' ? 'Your idea is planned' : `Your idea is now ${IDEA_LABEL[to].toLowerCase()}`,
         body: idea.title.slice(0, 120), href: `/ideas/${id}`, tone: to === 'declined' ? 'info' : 'gold',
@@ -226,11 +234,27 @@ export async function adminSetIdeaStatus(ctx: Ctx, id: string, input: z.infer<ty
     }
   });
   let reward = null;
-  if (to === 'planned' || to === 'shipped') {
+  if ((to === 'planned' || to === 'shipped') && idea.authorId !== ERASED) {
     reward = await settle(tx => rewardIdeaPlanned(tx, { tenantId: ctx.tenantId, ideaId: id, authorId: idea.authorId, actorId: ctx.userId }));
-    if (to === 'shipped' && idea.authorId !== ctx.userId) await settle(async tx => ({ awarded: false, amount: 0, cappedToday: false, badges: await checkBadges(tx, ctx.tenantId, idea.authorId) }));
+    if (to === 'shipped' && idea.authorId !== ctx.userId && idea.authorId !== ERASED) await settle(async tx => ({ awarded: false, amount: 0, cappedToday: false, badges: await checkBadges(tx, ctx.tenantId, idea.authorId) }));
   }
   return { ok: true, status: to, reward };
+}
+
+/**
+ * Hide an idea from every learner query, or show it again. The idea, its votes and its history are kept; only staff can still open it.
+ * Written to the audit log. A hidden idea cannot be voted on, and nothing can be merged into it.
+ */
+export async function adminSetIdeaHidden(ctx: Ctx, id: string, hidden: boolean) {
+  needStaff(ctx);
+  const idea = await prisma.idea.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { id: true, hiddenAt: true } });
+  if (!idea) throw notFound('Idea not found.');
+  if (!!idea.hiddenAt === hidden) return { ok: true, hidden };
+  await prisma.$transaction(async tx => {
+    await tx.idea.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { hiddenAt: hidden ? new Date() : null } });
+    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: hidden ? 'idea.hide' : 'idea.unhide', resourceType: 'Idea', resourceId: id, before: { hidden: !hidden }, after: { hidden } });
+  });
+  return { ok: true, hidden };
 }
 
 /** Moves the votes of `fromId` onto the idea that survives. Chains are followed; loops are refused. */
@@ -240,7 +264,8 @@ export async function mergeIdeas(ctx: Ctx, fromId: string, intoId: string) {
     prisma.idea.findFirst({ where: { id: fromId, tenantId: ctx.tenantId } }),
     prisma.idea.findFirst({ where: { id: intoId, tenantId: ctx.tenantId } }),
   ]);
-  if (!from || !into) throw notFound('Idea not found.');
+  if (!from || !into) throw notFound('Idea not found.'); // both ideas are loaded with the caller's institution: an id from another institution is "not found", whichever side it is on
+  if (into.hiddenAt) throw badRequest('That idea is hidden. Show it again before merging into it.');
   const merged = await prisma.idea.findMany({ where: { tenantId: ctx.tenantId, mergedIntoId: { not: null } }, select: { id: true, mergedIntoId: true } });
   const parent = new Map(merged.map(m => [m.id, m.mergedIntoId]));
   const m = canMerge(from.id, into.id, x => parent.get(x));
@@ -248,16 +273,16 @@ export async function mergeIdeas(ctx: Ctx, fromId: string, intoId: string) {
   const targetId = m.targetId;
   await prisma.$transaction(async tx => {
     const target = await tx.idea.findFirst({ where: { id: targetId, tenantId: ctx.tenantId } });
-    if (!target) throw notFound('Idea not found.');
+    if (!target || target.hiddenAt) throw notFound('Idea not found.');
     const claimed = await tx.idea.updateMany({ where: { id: from.id, tenantId: ctx.tenantId, mergedIntoId: null }, data: { mergedIntoId: targetId } });
     if (claimed.count !== 1) throw conflict('Someone else just merged this idea. Refresh and try again.');
     const votes = await tx.ideaVote.findMany({ where: { ideaId: from.id, userId: { not: target.authorId } }, select: { userId: true } });
     const made = votes.length ? await tx.ideaVote.createMany({ data: votes.map(v => ({ ideaId: targetId, userId: v.userId })), skipDuplicates: true }) : { count: 0 };
-    if (made.count > 0) await tx.idea.update({ where: { id: targetId }, data: { voteCount: { increment: made.count } } });
+    if (made.count > 0) await tx.idea.update({ where: { id: targetId, tenantId: ctx.tenantId }, data: { voteCount: { increment: made.count } } });
     await tx.idea.updateMany({ where: { tenantId: ctx.tenantId, mergedIntoId: from.id }, data: { mergedIntoId: targetId } }); // keep chains short
     await tx.ideaStatusEvent.create({ data: { ideaId: from.id, actorId: ctx.userId, fromStatus: from.status, toStatus: from.status, note: `Merged into "${target.title.slice(0, 80)}"` } });
     await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'idea.merge', resourceType: 'Idea', resourceId: from.id, after: { intoId: targetId, votesCopied: made.count } });
-    if (from.authorId !== ctx.userId) await notify(tx, ctx.tenantId, from.authorId, 'idea_status', { title: 'Your idea was merged with a similar one', body: `${from.title.slice(0, 80)} → ${target.title.slice(0, 80)}`, href: `/ideas/${targetId}`, tone: 'info' });
+    if (from.authorId !== ctx.userId && from.authorId !== ERASED) await notify(tx, ctx.tenantId, from.authorId, 'idea_status', { title: 'Your idea was merged with a similar one', body: `${from.title.slice(0, 80)} → ${target.title.slice(0, 80)}`, href: `/ideas/${targetId}`, tone: 'info' });
   });
   return { ok: true, mergedInto: targetId };
 }

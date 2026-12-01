@@ -16,7 +16,10 @@ export const ISSUE_LABEL: Record<IssueStatus, string> = { open: 'Open', acknowle
 export const AREA_LABEL: Record<(typeof IDEA_AREAS)[number], string> = { courses: 'Courses', tools: 'Tools', dashboard: 'Dashboard', gamification: 'Gamification', other: 'Other' };
 
 /** Limits that the routes and the screens share (spec sections 4 and 5). */
-export const LIMITS = { ideaTitle: [5, 120], ideaBody: [10, 2000], issueTitle: [5, 120], issueActual: [10, 2000], issueExpected: 2000, lastError: 500, note: 2000, publicNote: 500, reason: 300, releaseRef: 200, path: 200, files: 3, openReports: 20 } as const;
+export const LIMITS = { ideaTitle: [5, 120], ideaBody: [10, 2000], issueTitle: [5, 120], issueActual: [10, 2000], issueExpected: 2000, lastError: 500, note: 2000, publicNote: 500, reason: 300, releaseRef: 200, path: 200, files: 3, fileBytes: 5 * 1024 * 1024, openReports: 20 } as const;
+
+/** The id left on an idea or report whose author asked to be erased: no user has it, so the author shows as "A learner" and nothing is sent to it. */
+export const ERASED = 'erased';
 
 /** Allowed moves, one table each. Nothing leaves Shipped; a Declined idea can be looked at again. */
 export const IDEA_MOVES: Record<IdeaStatus, readonly IdeaStatus[]> = {
@@ -106,6 +109,22 @@ export function cleanText(s: unknown, max: number): string {
   if (typeof s !== 'string') return '';
   return s.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '').trim().slice(0, max);
 }
+
+/**
+ * A browser error message without the query string or fragment of any address in it (they can carry tokens).
+ * Full addresses lose everything after the path; a bare path loses its "?a=b" part.
+ */
+export function stripUrlQueries(text: string): string {
+  return text
+    .replace(/(\bhttps?:\/\/[^\s"'<>?#]*)[?#][^\s"'<>)\]]*/gi, '$1')
+    .replace(/(\/[\w.\-%/]+)\?[^\s"'<>)\]]*=[^\s"'<>)\]]*/g, '$1');
+}
+
+/**
+ * Who may open a screenshot of an idea or report: the person who uploaded it, and an admin of the institution once it is
+ * attached to an idea or report. Not moderators, not the free-text tag alone (a file only tagged "idea" is not yet attached).
+ */
+export const mayReadFeedbackFile = (a: { isOwner: boolean; isAdmin: boolean; attached: boolean }): boolean => a.isOwner || (a.isAdmin && a.attached);
 
 /* ---------- Merge chains ---------- */
 /** Follows merged-into links to the idea that survives. Null when the chain loops (or is absurdly long). */

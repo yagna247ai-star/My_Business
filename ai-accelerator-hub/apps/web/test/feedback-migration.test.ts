@@ -54,4 +54,11 @@ describe('migration 0032_ideas_issues is additive (never applied by hand)', () =
   it('every table of the migration is a model in schema.prisma with the same name', () => {
     for (const t of TABLES) expect(schema, t).toContain(`@@map("${t}")`);
   });
+  it('Reviewer fixes M2, M7: the hiddenAt and confirmXpAt columns are in the migration (inside CREATE TABLE) and in the schema', () => {
+    const block = (t: string) => code.match(new RegExp(`CREATE TABLE IF NOT EXISTS "${t}" \\(([\\s\\S]*?)\\n\\);`))![1];
+    expect(block('ideas')).toContain('"hiddenAt" TIMESTAMP(3),');
+    expect(block('issue_reports')).toContain('"confirmXpAt" TIMESTAMP(3),');
+    expect(schema).toMatch(/hiddenAt\s+DateTime\?/);
+    expect(schema).toMatch(/confirmXpAt\s+DateTime\?/);
+  });
 });

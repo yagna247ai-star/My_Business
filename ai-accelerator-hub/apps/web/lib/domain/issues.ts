@@ -9,7 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { hasPerm, type Ctx } from '@/lib/server/context';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/server/errors';
 import { audit, notify, notifyMany } from '@/lib/server/audit';
-import { ISSUE_LABEL, ISSUE_SEVERITIES, ISSUE_STATUSES, LIMITS, canMoveIssue, cleanDevice, cleanPath } from './feedbackCore';
+import { ERASED, ISSUE_LABEL, ISSUE_SEVERITIES, ISSUE_STATUSES, LIMITS, canMoveIssue, cleanDevice, cleanPath, stripUrlQueries } from './feedbackCore';
 import { cleanFields, cleanSubmission } from './feedbackText';
 import { toAdminIssue, toLearnerIssue } from './feedbackDto';
 import { attachFiles, filesFor } from './feedbackFiles';
@@ -61,7 +61,7 @@ export async function createIssue(ctx: Ctx, input: z.infer<typeof createIssueSch
     const created = await tx.issueReport.create({
       data: {
         tenantId: ctx.tenantId, reporterId: ctx.userId, title: values.title, actual: values.actual, expected: values.expected || null, severity: input.severity,
-        pageUrl: cleanPath(input.pageUrl), role: ctx.role, device: device ? JSON.stringify(device) : null, lastError: values.lastError || null,
+        pageUrl: cleanPath(input.pageUrl), role: ctx.role, device: device ? JSON.stringify(device) : null, lastError: stripUrlQueries(values.lastError) || null,
       },
     });
     await tx.issueStatusEvent.create({ data: { issueId: created.id, actorId: ctx.userId, fromStatus: null, toStatus: 'open' } });
@@ -74,24 +74,36 @@ export async function createIssue(ctx: Ctx, input: z.infer<typeof createIssueSch
 }
 
 /**
- * Blocker alert: the institution's admins and the Super Admins hear once about each blocker (blockerAlertedAt is the once-only mark).
+ * Blocker alert (spec AC-15): the institution's admins and every Super Admin hear once about each blocker (blockerAlertedAt is the once-only mark).
+ * A notification belongs to one (institution, person) pair and a link cannot switch institution, so:
+ *  - in the report's own institution, the admins and the Super Admins get it with a link to the report;
+ *  - in every other active institution, the Super Admins get a copy that names the institution and has no link, so a Super Admin
+ *    working in another institution still sees it in their bell.
+ * A Super Admin is a user whose global role is super_admin, or who holds an active super_admin membership.
  * Written as a named query so it can be tested on its own.
  */
-export async function blockerRecipients(tenantId: string): Promise<string[]> {
-  const [admins, supers] = await Promise.all([
+export async function blockerRecipients(tenantId: string): Promise<{ home: string[]; supers: string[]; otherTenantIds: string[] }> {
+  const [admins, supersByRole, supersByMembership, others] = await Promise.all([
     prisma.membership.findMany({ where: { tenantId, status: 'active', role: { code: 'tenant_admin' } }, select: { userId: true } }),
     prisma.user.findMany({ where: { globalRole: 'super_admin', mergedIntoId: null }, select: { id: true } }),
+    prisma.membership.findMany({ where: { status: 'active', role: { code: 'super_admin' }, user: { mergedIntoId: null } }, select: { userId: true } }),
+    prisma.tenant.findMany({ where: { status: 'active', id: { not: tenantId } }, select: { id: true } }),
   ]);
-  return [...new Set([...admins.map(a => a.userId), ...supers.map(s => s.id)])];
+  const supers = [...new Set([...supersByRole.map(s => s.id), ...supersByMembership.map(m => m.userId)])];
+  return { home: [...new Set([...admins.map(a => a.userId), ...supers])], supers, otherTenantIds: others.map(o => o.id) };
 }
 
 export async function alertBlocker(tenantId: string, issueId: string): Promise<boolean> {
   return prisma.$transaction(async tx => {
     const marked = await tx.issueReport.updateMany({ where: { id: issueId, tenantId, severity: 'blocker', blockerAlertedAt: null }, data: { blockerAlertedAt: new Date() } });
     if (marked.count !== 1) return false;
-    const issue = await tx.issueReport.findUniqueOrThrow({ where: { id: issueId }, select: { title: true } });
+    const issue = await tx.issueReport.findFirstOrThrow({ where: { id: issueId, tenantId }, select: { title: true } });
+    const home = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } });
     const to = await blockerRecipients(tenantId);
-    await notifyMany(tx, tenantId, to, 'issue_blocker', { title: 'Blocker reported', body: issue.title.slice(0, 120), href: `/admin/issues/${issueId}`, tone: 'warn' });
+    await notifyMany(tx, tenantId, to.home, 'issue_blocker', { title: 'Blocker reported', body: issue.title.slice(0, 120), href: `/admin/issues/${issueId}`, tone: 'warn' });
+    for (const other of to.otherTenantIds) {
+      await notifyMany(tx, other, to.supers, 'issue_blocker', { title: `Blocker reported in ${home.name}`.slice(0, 120), body: `${issue.title.slice(0, 100)} Switch to ${home.name} to open it.`, tone: 'warn' });
+    }
     return true;
   });
 }
@@ -196,7 +208,7 @@ export async function adminUpdateIssue(ctx: Ctx, id: string, input: z.infer<type
     if (done.count !== 1) throw conflict('Someone else just changed this report. Refresh and try again.');
     if (to) await tx.issueStatusEvent.create({ data: { issueId: id, actorId: ctx.userId, fromStatus: row.status, toStatus: to, note: publicNote || null } });
     await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'issue.update', resourceType: 'IssueReport', resourceId: id, before: { status: row.status, severity: row.severity, assigneeId: row.assigneeId }, after: { status: to ?? row.status, severity: input.severity, assigneeId: input.assigneeId } });
-    if (to && row.reporterId !== ctx.userId) await notify(tx, ctx.tenantId, row.reporterId, 'issue_status', { title: to === 'fixed' ? 'A fix is ready for you to check' : `Your report is now ${ISSUE_LABEL[to].toLowerCase()}`, body: row.title.slice(0, 120), href: `/issues/${id}`, tone: to === 'fixed' ? 'ok' : 'info' });
+    if (to && row.reporterId !== ctx.userId && row.reporterId !== ERASED) await notify(tx, ctx.tenantId, row.reporterId, 'issue_status', { title: to === 'fixed' ? 'A fix is ready for you to check' : `Your report is now ${ISSUE_LABEL[to].toLowerCase()}`, body: row.title.slice(0, 120), href: `/issues/${id}`, tone: to === 'fixed' ? 'ok' : 'info' });
     if (input.assigneeId && input.assigneeId !== ctx.userId && input.assigneeId !== row.assigneeId) await notify(tx, ctx.tenantId, input.assigneeId, 'issue_assigned', { title: 'A report was assigned to you', body: row.title.slice(0, 120), href: `/admin/issues/${id}`, tone: 'info' });
   });
   if (input.severity === 'blocker' && row.severity !== 'blocker') await alertBlocker(ctx.tenantId, id).catch(e => console.error('[feedback] blocker alert failed', e));
