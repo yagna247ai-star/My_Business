@@ -2,6 +2,7 @@ import type { Ctx } from '@/lib/server/context';
 import { hasPerm } from '@/lib/server/context';
 import { settingsSections } from '@/lib/domain/settingsAdmin';
 import { canEditTrackSettings } from '@/lib/domain/trackRules';
+import { canCustomize } from '@/lib/domain/customize';
 import type { SettingsIcon, SettingsLink } from '@/components/settings/SettingsNav';
 
 export type SettingsCard = SettingsLink & { description: string; admin: boolean };
@@ -15,6 +16,7 @@ export function settingsCards(ctx: Ctx): SettingsCard[] {
   if (s.institute || s.institutes) out.push(c('/settings/institute', s.institutes ? 'Institutes' : 'Institute', 'institute', 'Administration', s.institutes ? 'Your institute’s details, plus create, edit, deactivate and delete institutes.' : 'Your institute’s name and contact details.', true));
   if (s.people) out.push(c('/settings/people', 'People', 'people', 'Administration', 'Everyone, their progress and streaks; add, edit, nudge or remove people, and open any profile.', true));
   if (ctx.superAdmin) out.push(c('/settings/access', 'Access', 'access', 'Administration', 'Give any person extra permissions, or take some away, on top of their role.', true));
+  if (canCustomize(ctx)) out.push(c('/settings/customize', 'Customize', 'customize', 'Administration', 'Turn modules and sub-modules on or off for this institution, such as Tools, Hackathons or the Library.', true));
   out.push(c('/settings/password', 'Password', 'password', 'Settings', 'Change your password.', false));
   if (s.cohorts) out.push(c('/settings/cohorts', 'Cohorts', 'cohorts', 'Administration', 'Create cohorts, set dates and size, refresh invite codes, delete cohorts.', true));
   if (s.talent) out.push(c('/settings/talent', 'Talent', 'talent', 'Administration', 'Post and manage opportunities, and moderate learner talent profiles.', true));

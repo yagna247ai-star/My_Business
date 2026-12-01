@@ -9260,6 +9260,87 @@
     }
    }
   },
+  "/api/v1/settings/customize": {
+   "get": {
+    "tags": [
+     "settings"
+    ],
+    "operationId": "get_v1_settings_customize",
+    "summary": "GET settings/customize",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/settings/customize/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "settings"
+    ],
+    "operationId": "put_v1_settings_customize",
+    "summary": "PUT settings/customize",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/settings/customize/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "hidden": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 60
+          }
+         }
+        },
+        "required": [
+         "hidden"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/settings/delete": {
    "post": {
     "tags": [

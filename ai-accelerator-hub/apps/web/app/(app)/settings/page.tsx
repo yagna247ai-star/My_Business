@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { requireCtx } from '@/lib/server/context';
 import { guarded } from '@/lib/server/page';
 import { settingsCards } from '@/lib/server/settingsNav';
+import { hiddenModules } from '@/lib/domain/customize';
+import { visibleNav } from '@/lib/domain/customizeCore';
 import { SettingsCardIcon } from '@/components/settings/SettingsCardIcon';
 import { Tr } from '@/components/i18n/Tr';
 import { Tv } from '@/components/i18n/Tv';
@@ -11,7 +13,7 @@ export const metadata = { title: 'Settings' };
 
 async function SettingsHub() {
   const ctx = await requireCtx();
-  const cards = settingsCards(ctx);
+  const cards = visibleNav(settingsCards(ctx), await hiddenModules(ctx.tenantId));
   const admin = cards.some(c => c.admin);
   const [members, cohorts, opportunities, profiles, institutes] = admin ? await Promise.all([
     prisma.membership.count({ where: { tenantId: ctx.tenantId } }),

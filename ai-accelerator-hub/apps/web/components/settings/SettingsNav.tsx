@@ -2,11 +2,11 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ListChecks, ArrowLeft, Building2, GraduationCap, KeyRound, Layers, LayoutGrid, Map, PanelLeftClose, PanelLeftOpen, ScrollText, Briefcase, ShieldCheck, UserCog, Users, Trophy } from 'lucide-react';
+import { ListChecks, ArrowLeft, Building2, GraduationCap, KeyRound, Layers, LayoutGrid, Map, PanelLeftClose, PanelLeftOpen, ScrollText, Briefcase, ShieldCheck, UserCog, Users, Trophy, SlidersHorizontal } from 'lucide-react';
 import { Tv } from '@/components/i18n/Tv';
 import { useT } from '@/components/i18n/I18nProvider';
 
-export const SETTINGS_ICONS = { checklist: ListChecks, grid: LayoutGrid, profile: UserCog, institute: Building2, people: Users, cohorts: Layers, talent: Briefcase, journeys: Map, hackathons: Trophy, audit: ScrollText, learn: GraduationCap, access: ShieldCheck, password: KeyRound } as const;
+export const SETTINGS_ICONS = { checklist: ListChecks, grid: LayoutGrid, profile: UserCog, institute: Building2, people: Users, cohorts: Layers, talent: Briefcase, journeys: Map, hackathons: Trophy, audit: ScrollText, learn: GraduationCap, access: ShieldCheck, password: KeyRound, customize: SlidersHorizontal } as const;
 export type SettingsIcon = keyof typeof SETTINGS_ICONS;
 export type SettingsLink = { href: string; label: string; icon: SettingsIcon; group: string };
 

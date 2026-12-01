@@ -9,7 +9,8 @@ import type { NextRequest } from "next/server";
  * - Rate limits live in lib/server/http.ts (route()).
  */
 export function middleware(req: NextRequest) {
-  const res = NextResponse.next();
+  const headers = new Headers(req.headers); headers.set("x-pathname", req.nextUrl.pathname); // read by app/(app)/layout.tsx for docs/CUSTOMIZE_MODULES_SPEC.md
+  const res = NextResponse.next({ request: { headers } });
   const incoming = req.headers.get("x-request-id");
   res.headers.set("x-request-id", incoming && /^[A-Za-z0-9-]{8,64}$/.test(incoming) ? incoming : crypto.randomUUID());
   return res;

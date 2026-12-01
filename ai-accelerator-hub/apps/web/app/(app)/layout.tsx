@@ -1,4 +1,7 @@
 import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
+import { hiddenModules } from '@/lib/domain/customize';
+import { pathHidden, visibleNav } from '@/lib/domain/customizeCore';
 import { getCtx, hasPerm, isLearner } from '@/lib/server/context';
 import { ROLE_LABEL } from '@/lib/server/rbac';
 import { prisma } from '@/lib/prisma';
@@ -63,6 +66,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (hasPerm(ctx, 'talent:discover')) nav.push({ href: '/talent', label: 'Talent', icon: 'users', group: 'Governance' });
   if (hasPerm(ctx, 'billing:self')) nav.push({ href: '/billing', label: 'Plans & Billing', icon: 'card', group: 'Account' });
   nav.push({ href: '/settings', label: 'Settings', icon: 'settings', group: 'Account' });
+
+  // Customize (docs/CUSTOMIZE_MODULES_SPEC.md): what this institution turned off leaves the menu and its pages close.
+  const off = await hiddenModules(ctx.tenantId);
+  if (off.length && pathHidden(off, (await headers()).get('x-pathname') ?? '')) redirect(learner ? '/dashboard' : '/settings');
+  nav.splice(0, nav.length, ...visibleNav(nav, off));
 
   const me = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { avatarUrl: true } });
   // Institution switcher (docs/INSTITUTIONS_SPEC.md): Super Admin → any institution; others → when they belong to more than one.
