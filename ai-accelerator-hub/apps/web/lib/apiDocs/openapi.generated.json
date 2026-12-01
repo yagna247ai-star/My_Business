@@ -66,7 +66,13 @@
    "name": "help"
   },
   {
+   "name": "ideas"
+  },
+  {
    "name": "invitations"
+  },
+  {
+   "name": "issues"
   },
   {
    "name": "journey"
@@ -1446,6 +1452,478 @@
         "description": "JSON body (see the route source)."
        }
       }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/ideas/{id}/merge": {
+   "post": {
+    "tags": [
+     "admin"
+    ],
+    "operationId": "post_v1_admin_ideas_id_merge",
+    "summary": "POST admin/ideas/{id}/merge",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/admin/ideas/[id]/merge/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "admin-idea",
+     "max": 120,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "intoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+         }
+        },
+        "required": [
+         "intoId"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/ideas/{id}": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "operationId": "get_v1_admin_ideas_id",
+    "summary": "GET admin/ideas/{id}",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/admin/ideas/[id]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "admin-idea",
+     "max": 120,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "admin"
+    ],
+    "operationId": "patch_v1_admin_ideas_id",
+    "summary": "PATCH admin/ideas/{id}",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/admin/ideas/[id]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "admin-idea",
+     "max": 120,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "status": {
+          "type": "string",
+          "enum": [
+           "new",
+           "under_review",
+           "planned",
+           "shipped",
+           "declined"
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "publicNote": {
+          "type": "string",
+          "maxLength": 500
+         },
+         "shippedNote": {
+          "type": "string",
+          "maxLength": 500
+         }
+        },
+        "required": [
+         "status"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/ideas": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "operationId": "get_v1_admin_ideas",
+    "summary": "GET admin/ideas",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/admin/ideas/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    }
+   }
+  },
+  "/api/v1/admin/issues/{id}/notes": {
+   "post": {
+    "tags": [
+     "admin"
+    ],
+    "operationId": "post_v1_admin_issues_id_notes",
+    "summary": "POST admin/issues/{id}/notes",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/admin/issues/[id]/notes/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "admin-issue",
+     "max": 120,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+         }
+        },
+        "required": [
+         "body"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/issues/{id}": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "operationId": "get_v1_admin_issues_id",
+    "summary": "GET admin/issues/{id}",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/admin/issues/[id]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "admin-issue",
+     "max": 120,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "admin"
+    ],
+    "operationId": "patch_v1_admin_issues_id",
+    "summary": "PATCH admin/issues/{id}",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/admin/issues/[id]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "admin-issue",
+     "max": 120,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "status": {
+          "type": "string",
+          "enum": [
+           "open",
+           "acknowledged",
+           "in_progress",
+           "fixed",
+           "closed",
+           "cant_reproduce"
+          ]
+         },
+         "severity": {
+          "type": "string",
+          "enum": [
+           "blocker",
+           "major",
+           "minor"
+          ]
+         },
+         "assigneeId": {
+          "anyOf": [
+           {
+            "type": "string",
+            "maxLength": 60
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "releaseRef": {
+          "anyOf": [
+           {
+            "type": "string",
+            "maxLength": 200
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "publicNote": {
+          "type": "string",
+          "maxLength": 500
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/issues": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "operationId": "get_v1_admin_issues",
+    "summary": "GET admin/issues",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/admin/issues/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
      }
     }
    }
@@ -5708,6 +6186,276 @@
     }
    }
   },
+  "/api/v1/ideas/{id}": {
+   "get": {
+    "tags": [
+     "ideas"
+    ],
+    "operationId": "get_v1_ideas_id",
+    "summary": "GET ideas/{id}",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/ideas/[id]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    }
+   }
+  },
+  "/api/v1/ideas/{id}/vote": {
+   "post": {
+    "tags": [
+     "ideas"
+    ],
+    "operationId": "post_v1_ideas_id_vote",
+    "summary": "POST ideas/{id}/vote",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/ideas/[id]/vote/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "ideas"
+    ],
+    "operationId": "delete_v1_ideas_id_vote",
+    "summary": "DELETE ideas/{id}/vote",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/ideas/[id]/vote/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    }
+   }
+  },
+  "/api/v1/ideas": {
+   "get": {
+    "tags": [
+     "ideas"
+    ],
+    "operationId": "get_v1_ideas",
+    "summary": "GET ideas",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/ideas/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "idea-create",
+     "max": 10,
+     "windowMs": 3600000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "ideas"
+    ],
+    "operationId": "post_v1_ideas",
+    "summary": "POST ideas",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/ideas/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "idea-create",
+     "max": 10,
+     "windowMs": 3600000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string",
+          "maxLength": 120
+         },
+         "body": {
+          "type": "string",
+          "maxLength": 2000
+         },
+         "area": {
+          "default": "other",
+          "type": "string",
+          "enum": [
+           "courses",
+           "tools",
+           "dashboard",
+           "gamification",
+           "other"
+          ]
+         },
+         "fileIds": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 60
+          }
+         }
+        },
+        "required": [
+         "title",
+         "body"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/ideas/similar": {
+   "get": {
+    "tags": [
+     "ideas"
+    ],
+    "operationId": "get_v1_ideas_similar",
+    "summary": "GET ideas/similar",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/ideas/similar/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "idea-similar",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   }
+  },
   "/api/v1/invitations/accept": {
    "post": {
     "tags": [
@@ -5741,6 +6489,242 @@
         },
         "required": [
          "token"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/issues/{id}": {
+   "get": {
+    "tags": [
+     "issues"
+    ],
+    "operationId": "get_v1_issues_id",
+    "summary": "GET issues/{id}",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/issues/[id]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    }
+   }
+  },
+  "/api/v1/issues/{id}/verify": {
+   "post": {
+    "tags": [
+     "issues"
+    ],
+    "operationId": "post_v1_issues_id_verify",
+    "summary": "POST issues/{id}/verify",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/issues/[id]/verify/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "issue-verify",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "working": {
+          "type": "boolean"
+         },
+         "note": {
+          "type": "string",
+          "maxLength": 500
+         }
+        },
+        "required": [
+         "working"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/issues": {
+   "get": {
+    "tags": [
+     "issues"
+    ],
+    "operationId": "get_v1_issues",
+    "summary": "GET issues",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/issues/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "issue-create",
+     "max": 10,
+     "windowMs": 3600000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "issues"
+    ],
+    "operationId": "post_v1_issues",
+    "summary": "POST issues",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/issues/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "issue-create",
+     "max": 10,
+     "windowMs": 3600000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string",
+          "maxLength": 120
+         },
+         "actual": {
+          "type": "string",
+          "maxLength": 2000
+         },
+         "expected": {
+          "type": "string",
+          "maxLength": 2000
+         },
+         "severity": {
+          "default": "minor",
+          "type": "string",
+          "enum": [
+           "blocker",
+           "major",
+           "minor"
+          ]
+         },
+         "pageUrl": {
+          "type": "string",
+          "maxLength": 2000
+         },
+         "device": {},
+         "lastError": {
+          "type": "string",
+          "maxLength": 5000
+         },
+         "fileIds": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 60
+          }
+         }
+        },
+        "required": [
+         "title",
+         "actual"
         ]
        }
       }

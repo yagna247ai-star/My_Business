@@ -64,11 +64,16 @@ export async function rewardIssueConfirmed(tx: Tx, a: { tenantId: string; issueI
   return { awarded, amount: awarded ? plan.amount : 0, cappedToday: plan.reason === 'daily_cap', badges: awarded ? await evaluateBadges(tx, a.tenantId, a.reporterId) : badges };
 }
 
-/** Runs a reward in its own transaction. A clash on the unique key means "already awarded"; any other failure is logged and never loses the saved item. */
-export async function settle(fn: (tx: Prisma.TransactionClient) => Promise<Reward>): Promise<Reward> {
+/**
+ * Runs a reward in its own transaction. A clash on the unique key means two requests took the same slot at once: it is tried
+ * once more (the second try sees the slot taken and uses the next free one, or finds the award already made). Any other
+ * failure is logged and never loses the saved item.
+ */
+export async function settle(fn: (tx: Prisma.TransactionClient) => Promise<Reward>, retries = 1): Promise<Reward> {
   try { return await prisma.$transaction(fn); }
   catch (e) {
-    if ((e as { code?: string })?.code !== 'P2002') console.error('[feedback] reward failed', e);
+    if ((e as { code?: string })?.code === 'P2002') return retries > 0 ? settle(fn, retries - 1) : NONE;
+    console.error('[feedback] reward failed', e);
     return NONE;
   }
 }
