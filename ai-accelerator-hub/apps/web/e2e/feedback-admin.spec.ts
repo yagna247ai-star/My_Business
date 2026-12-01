@@ -1,5 +1,5 @@
 /**
- * Staff side of Idea Lab and Report a Problem (docs/specs/LEARNER_IDEAS_AND_ISSUES_SPEC.md, AC-3, AC-4, AC-8, AC-10).
+ * Staff side of Idea Lab and Report a Problem (docs/specs/LEARNER_IDEAS_AND_ISSUES_SPEC.md, AC-3, AC-4, AC-10, AC-15).
  * Uses the local demo seed (a learner and an institution admin). NOT run in the build session: needs a browser and a migrated database.
  */
 import { test, expect, type Page } from 'playwright/test';
@@ -17,7 +17,7 @@ async function signIn(page: Page, email: string, password: string) {
 const stamp = Date.now().toString(36);
 const A = `Dark theme for reading ${stamp}`, B = `Reading in a dark theme ${stamp}`;
 
-test('a learner cannot open the staff pages (AC-9)', async ({ page }) => {
+test('a learner cannot open the staff pages', async ({ page }) => {
   await signIn(page, 'datalearner@aihub.in', 'Learner@12345');
   await page.goto('/admin/ideas');
   await expect(page.getByText('This page isn’t available to you')).toBeVisible();

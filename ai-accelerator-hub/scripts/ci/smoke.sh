@@ -19,8 +19,8 @@ if echo "$health" | grep -q '"status":"ok"' && echo "$health" | grep -q '"db":{"
 else echo "  FAIL  /api/health: $health"; fail=1; fi
 
 for p in / /login /register /privacy; do expect "GET $p" "200" "$BASE$p"; done
-for p in /dashboard /levels /settings /settings/people /settings/institute /admin /admin/people; do expect "GET $p (signed out → login)" "307" "$BASE$p"; done
-for p in /api/v1/settings/people /api/v1/settings/institute /api/v1/settings/cohorts /api/v1/admin/members; do expect "GET $p (signed out)" "401" "$BASE$p"; done
+for p in /dashboard /levels /settings /settings/people /settings/institute /admin /admin/people /ideas /issues /admin/ideas /admin/issues; do expect "GET $p (signed out → login)" "307" "$BASE$p"; done
+for p in /api/v1/settings/people /api/v1/settings/institute /api/v1/settings/cohorts /api/v1/admin/members /api/v1/ideas /api/v1/issues /api/v1/admin/ideas /api/v1/admin/issues; do expect "GET $p (signed out)" "401" "$BASE$p"; done
 expect "POST /api/v1/files (signed out)" "401" -X POST -H "origin: $BASE" "$BASE/api/v1/files"
 expect "GET /api/v1/register/journeys" "200" "$BASE/api/v1/register/journeys"
 

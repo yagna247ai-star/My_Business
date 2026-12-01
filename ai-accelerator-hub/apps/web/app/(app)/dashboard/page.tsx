@@ -12,6 +12,9 @@ import { learnerWeek } from '@/lib/domain/cohortWeek';
 import { CohortWeek } from '@/components/learn/CohortWeek';
 import { LevelRibbon } from '@/components/learn/LevelRibbon';
 import { getProfile } from '@/lib/domain/profile';
+import { hiddenModules } from '@/lib/domain/customize';
+import { isOff } from '@/lib/domain/customizeCore';
+import { shippedThisMonth } from '@/lib/domain/ideas';
 import { guarded } from '@/lib/server/page';
 import { getT } from '@/lib/i18n/server';
 import { Tr } from '@/components/i18n/Tr';
@@ -28,6 +31,8 @@ async function Dashboard() {
   const ctx = await requireCtx();
   if (!isLearner(ctx)) redirect(hasPerm(ctx, 'analytics:read') ? '/admin' : hasPerm(ctx, 'review:read') ? '/review' : '/settings');
   const [sum, journey, lb, profile, t] = await Promise.all([learnerSummary(ctx), journeyOverview(ctx), leaderboard(ctx, 'cohort'), getProfile(ctx), getT()]);
+  // "You asked, we built": only when Idea Lab is on and an idea shipped this month. A failure here never breaks the dashboard.
+  const built = isOff(await hiddenModules(ctx.tenantId), 'feedback.ideas') ? [] : await shippedThisMonth(ctx).catch(() => []);
   // The furthest level the learner has opened: with free progression, Level 1 can stay "submitted" while Level 2 is open.
   const opened = journey.levels.filter(l => l.state !== 'locked');
   const current = [...opened].reverse().find(l => l.state !== 'approved') ?? opened[opened.length - 1] ?? journey.levels[0];
@@ -86,6 +91,12 @@ async function Dashboard() {
           {sum.badges.length ? sum.badges.slice(0, 3).map(b => <div key={b.code} className="row gap-12"><span className="avatar" aria-hidden="true"><Award size={18} /></span><div><b>{b.name}</b><p className="muted small"><Tv v={b.tier} /> <Tr>badge</Tr></p></div></div>) : <p className="text-2 small"><Tr>Your first badge arrives when a reviewer approves your first proof.</Tr></p>}
           <Link className="link small" href="/achievements">{t('All achievements')} <ArrowRight size={13} /></Link>
         </section>
+
+        {built.length > 0 && <section className="card card-pad span-12 stack gap-8" aria-labelledby="builtT" data-testid="you-asked-we-built">
+          <h2 className="section-label" id="builtT">{t('You asked, we built')}</h2>
+          <ul className="stack gap-8" style={{ listStyle: 'none', padding: 0, margin: 0 }}>{built.map(b => <li key={b.id}><Link className="link" href={`/ideas/${b.id}`}>{b.title}</Link>{b.shippedNote && <span className="muted small"> · {b.shippedNote}</span>}</li>)}</ul>
+          <Link className="link small" href="/ideas?sort=shipped">{t('See all shipped ideas')} <ArrowRight size={13} /></Link>
+        </section>}
 
         <section className="card card-pad span-12" aria-labelledby="jrT">
           <div className="row between wrap gap-8"><h2 className="h3" id="jrT">{t('Your {n}-level journey', { n: journey.levels.length })}</h2><Link className="link small" href="/levels">{t('Open journey')} <ArrowRight size={13} /></Link></div>

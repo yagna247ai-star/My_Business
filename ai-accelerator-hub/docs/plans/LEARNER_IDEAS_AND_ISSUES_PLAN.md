@@ -115,8 +115,12 @@ Spec section 12, questions 2 (XP timing), 4 (idea screenshots) and 5 (on or off 
 - Then, in order: commit with the standard attribution line; `git push`; run `bash scripts/deploy-prod.sh` **from the repository root** (not `apps/web`); watch the log until "Smoke test passed". The deploy's build applies migration `0032` (this is the "apply the Neon migration" step, covered by the same approval, but say so when asking).
 - After the deploy: sign in, submit one idea and one report, check the admin screens and Customize, then tell Vishal what was and was not checked. Rollback: `npx vercel@66.2.0 rollback <previous deployment url>` (the deploy log prints it); the tables are additive, so a rollback of the code leaves the data harmless.
 
-## Hand-off checklist (the builder pastes this at the end)
-- [ ] Migration SQL path and the line "not applied" (or "applied by deploy N").
-- [ ] Which tests ran (pure, database, browser) and which did not, with the reason.
-- [ ] The defaults used for each open question in spec section 12.
-- [ ] The three "unchecked" items in the spec, each now checked or still open.
+## Hand-off checklist (filled in by Builder, steps 1 to 7)
+- [x] Migration SQL: `packages/db/prisma/migrations/0032_ideas_issues/migration.sql`. **Not applied.** No `db push`, `migrate dev` or `migrate reset` was run. Additive only (checked by `test/feedback-migration.test.ts`). Review record: "migration reviewed by ______, ____" is still empty.
+- [x] Tests that ran: lint (clean), `tsc --noEmit` (clean), pure suite `npx vitest run --config vitest.pure.config.ts`: **74 files, 731 tests, all pass**; `npm run openapi` (187 paths, 237 operations); `npm run i18n:extract` (1704 texts).
+  Tests that did **not** run: database tests `ideas-api`, `issues-api`, `feedback-rewards`, `feedback-files` (no `TEST_DATABASE_URL`; they write to a disposable database); browser tests `e2e/feedback-learner.spec.ts`, `feedback-admin.spec.ts`, `feedback-customize.spec.ts` (no browser or migrated database); `scripts/ci/smoke.sh` (needs a deployment; only its syntax was checked with `bash -n`).
+- [x] Defaults used for spec section 12: Q1 in-app notifications only (item 8 not built); Q2 XP when a report first leaves Open for Acknowledged or In progress; Q3 triage needs `institute:manage`; Q4 screenshots visible to the author and admins only; Q5 modules on at launch; Q6 minors may post, shown to others as "A learner"; Q7 not built.
+- [x] The "unchecked" items in the spec: Shell notification rendering **checked by reading** the code; `servable()` **checked by reading** (validated images are served in production, not virus-scanned); the Blocker recipients query and all real-database behaviour are **still open** (DB tests written, not run).
+- [x] Deviations from the spec: list paging uses `page` (not a cursor); `similar` reads `?q=`; an extra route `GET /admin/ideas/[id]`; admin menu entries sit under People.
+- [x] Things to know: only my hunks of `app/(app)/layout.tsx` were committed (another session's "Help" menu line is still uncommitted); the shared Prisma client was regenerated once because another session had overwritten it; `seed-v3.ts` gained three badge rows; `openapi.generated.json` was reordered by the generator; the user-merge code does not repoint the new tables (not in scope).
+- [ ] Step 8 (reviewer pass, deploy, applying migration 0032 on Neon): **not started, needs Vishal's explicit "deploy to prod".**

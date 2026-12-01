@@ -138,6 +138,9 @@ export const slotKey = (tenantId: string, userId: string, day: string, slot: num
 /** The calendar day in India (Asia/Kolkata, UTC+05:30, no daylight saving), as yyyy-mm-dd. */
 export const dayKey = (d: Date): string => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 
+/** The first moment of the current calendar month in India (the 1st at 00:00 IST), as a UTC Date. */
+export const monthStartIst = (d: Date): Date => { const k = new Date(d.getTime() + 330 * 60_000); return new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), 1) - 330 * 60_000); };
+
 /* ---------- Who is shown as the author ---------- */
 export function authorLabel(a: { name: string | null; leaderboardVisibility?: string | null; ageBand?: string | null } | null, viewerIsAdmin: boolean): string {
   const anon = 'A learner';

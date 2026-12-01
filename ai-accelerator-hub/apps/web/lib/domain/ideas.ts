@@ -10,7 +10,7 @@ import { hasPerm, type Ctx } from '@/lib/server/context';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/server/errors';
 import { audit, notify } from '@/lib/server/audit';
 import {
-  IDEA_AREAS, IDEA_LABEL, IDEA_STATUSES, LIMITS, canMerge, canMoveIdea, resolveMergeTarget, similarIdeas,
+  IDEA_AREAS, IDEA_LABEL, IDEA_STATUSES, LIMITS, canMerge, canMoveIdea, monthStartIst, resolveMergeTarget, similarIdeas,
 } from './feedbackCore';
 import { cleanFields, cleanSubmission } from './feedbackText';
 import { toAdminIdea, toLearnerIdea } from './feedbackDto';
@@ -151,6 +151,15 @@ export async function unvoteIdea(ctx: Ctx, id: string) {
     const now = await tx.idea.findUniqueOrThrow({ where: { id }, select: { voteCount: true } });
     return { voted: false, voteCount: now.voteCount };
   });
+}
+
+/** "You asked, we built": the ideas that shipped this month (India calendar), newest first. Titles and the team's note only. */
+export async function shippedThisMonth(ctx: Ctx) {
+  const rows = await prisma.idea.findMany({
+    where: { tenantId: ctx.tenantId, status: 'shipped', mergedIntoId: null, shippedAt: { gte: monthStartIst(new Date()) } },
+    orderBy: { shippedAt: 'desc' }, take: 3, select: { id: true, title: true, shippedNote: true, shippedAt: true },
+  });
+  return rows;
 }
 
 /* ---------- Admin ---------- */

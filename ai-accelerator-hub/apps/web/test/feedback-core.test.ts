@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   IDEA_STATUSES, ISSUE_STATUSES, canMoveIdea, canMoveIssue, similarity, similarIdeas, cleanPath, cleanDevice, cleanText,
-  resolveMergeTarget, canMerge, slotKey, dayKey, authorLabel,
+  resolveMergeTarget, canMerge, slotKey, dayKey, authorLabel, monthStartIst,
 } from '@/lib/domain/feedbackCore';
 
 describe('Ideas and issues: pure rules (docs/specs/LEARNER_IDEAS_AND_ISSUES_SPEC.md)', () => {
@@ -115,5 +115,11 @@ describe('Ideas and issues: pure rules (docs/specs/LEARNER_IDEAS_AND_ISSUES_SPEC
     expect(authorLabel({ name: 'Asha Rao', leaderboardVisibility: 'private', ageBand: 'minor' }, true)).toBe('Asha Rao');
     expect(authorLabel({ name: null, leaderboardVisibility: 'cohort', ageBand: 'adult' }, true)).toBe('A learner');
     expect(authorLabel(null, false)).toBe('A learner');
+  });
+
+  it('AC-13: "this month" starts at midnight on the 1st in India', () => {
+    expect(monthStartIst(new Date('2026-12-15T10:00:00Z')).toISOString()).toBe('2026-11-30T18:30:00.000Z');
+    expect(monthStartIst(new Date('2026-11-30T18:29:59Z')).toISOString()).toBe('2026-10-31T18:30:00.000Z'); // still 30 Nov in India
+    expect(monthStartIst(new Date('2026-11-30T18:30:00Z')).toISOString()).toBe('2026-11-30T18:30:00.000Z'); // 1 Dec 00:00 IST
   });
 });

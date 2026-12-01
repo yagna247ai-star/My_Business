@@ -1,5 +1,5 @@
 /**
- * Learner side of Idea Lab and Report a Problem (docs/specs/LEARNER_IDEAS_AND_ISSUES_SPEC.md, AC-1, AC-2, AC-5, AC-7, AC-9).
+ * Learner side of Idea Lab and Report a Problem (docs/specs/LEARNER_IDEAS_AND_ISSUES_SPEC.md, AC-1, AC-2, AC-5, AC-7).
  * Written against the local demo database (the same learner the other e2e specs use). NOT run in the build session: needs a browser and a migrated database.
  */
 import { test, expect, type Page } from 'playwright/test';

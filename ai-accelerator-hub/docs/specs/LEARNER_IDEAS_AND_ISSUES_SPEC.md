@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft v0.3, reviewed against the repo. **Docs only: nothing is built, no migration is written or applied, nothing is deployed.** Needs Vishal's OK before applying the migration or deploying (marked in the plan, `docs/plans/LEARNER_IDEAS_AND_ISSUES_PLAN.md`) and for the questions in section 12. |
+| Status | Draft v0.3, **built on branch `feature/learner-ideas-issues` (steps 1 to 7); not deployed, migration `0032_ideas_issues` written and NOT applied.** Ran: lint, `tsc`, pure suite (74 files, 731 tests, all pass). Did not run: database tests (`ideas-api`, `issues-api`, `feedback-rewards`, `feedback-files`: no `TEST_DATABASE_URL`) and browser tests (`e2e/feedback-*.spec.ts`: no browser or migrated database here). Step 8 (reviewer pass, deploy, migration) needs Vishal's OK. Open questions in section 12 were built with their stated defaults. |
 | Trigger | Vishal, relayed by MausBot: "two new learner modules: (1) Ideas & Improvements, (2) Fixes / Issues", from the draft `learner-spec-v2.md` (13 optional suggestions). First slice: suggestions 6, 1, 3, 10, plus 13 (privacy guard) because it is cheap. |
 | Builds on | `docs/CUSTOMIZE_MODULES_SPEC.md` (module on/off), `lib/domain/xp.ts` (`awardXp`), `lib/domain/badges.ts`, `lib/server/audit.ts` (`notify`), `lib/domain/files.ts` and `POST /api/v1/files`, `lib/ai/coach.ts` (`redact`), `lib/server/http.ts` (`route()` limits), `docs/INSTITUTIONS_SPEC.md` (every row belongs to one institution) |
 | Size | **L** overall. First slice about **M to L**: 7 new tables, about 14 API routes, 5 learner screens, 2 admin screens, 1 migration. |
@@ -170,23 +170,23 @@ Add to `MODULES` in `lib/domain/customizeCore.ts`:
 
 ## 11. Acceptance criteria
 First slice. Each criterion has a test (pure test, database test or browser test) in the plan.
-- [ ] AC-1: a learner submits an idea; it appears in the list and in the admin inbox with the real author name.
-- [ ] AC-2: one vote per learner per idea; the author cannot vote on their own idea; vote and unvote keep `voteCount` equal to the number of `IdeaVote` rows, including after a merge.
-- [ ] AC-3: an admin changes an idea's status; the author gets an in-app notification with a link; a Declined move without a reason is refused; every move is in `IdeaStatusEvent` and the audit log.
-- [ ] AC-4: merging copies votes without double counting, hides the merged idea, redirects to the survivor, notifies its author, and refuses a loop.
-- [ ] AC-5: while a title is typed, up to 5 similar ideas appear from the learner's institution only; ideas of another institution never appear.
-- [ ] AC-6: "You asked, we built" lists Shipped ideas with their note and date.
-- [ ] AC-7: a learner files a report from any page with path, role, browser, screen size and last error attached; the path has no query string and no `/invite/` or `/reset` path; the learner can untick the error.
-- [ ] AC-8: a learner sees only their own reports in `/issues` and in `GET /issues`; another learner opening a report by URL or id gets 404; an admin of another institution gets 404.
-- [ ] AC-9: no learner API response contains an internal note, a note list, or an assignee. A test serialises every learner route's output and checks for those keys and for the note text.
-- [ ] AC-10: after an admin sets Fixed, the reporter sees "Is it working now?"; Yes closes it; No reopens it to In progress and adds 1 to `reopenCount`; only the reporter can answer; a report that is not Fixed refuses the call.
-- [ ] AC-11: text with an email, phone number, ID number or API key is stored with it replaced, and the response says how many were removed; the privacy note shows on every text box and screenshot picker.
-- [ ] AC-12: XP: +10 for an idea, only for the first 3 contributions of a day (idea and confirmed reports together); +25 once when an idea first reaches Planned or Shipped; +10 when an admin confirms a report; replaying the same request awards nothing twice; an admin gets no XP for their own item. Idea Spark, Bug Hunter and Shaper are awarded once each.
-- [ ] AC-13: with `feedback.ideas` or `feedback.issues` off, the menu entry, the pages, the admin screens, the floating button and every API route of that sub-module are closed (404), and turning it back on restores everything with no data lost.
-- [ ] AC-14: signed-out requests get 401 from every new API route and a redirect to sign-in from every new page; the smoke test checks these.
-- [ ] AC-15: a Blocker report notifies the institution's admins and the super admins once; a report set to Blocker later does the same once.
-- [ ] AC-16: rate limits return 429 when exceeded; an upload attached by someone other than its uploader, or from another institution, is refused.
-- [ ] AC-17: every new learner page and component passes the i18n coverage test (no plain English outside `<Tr>` / `t()`); the OpenAPI document is regenerated and its test passes.
+- [ ] AC-1 *(written, not run: DB test `ideas-api`; browser `feedback-learner`)*: a learner submits an idea; it appears in the list and in the admin inbox with the real author name.
+- [ ] AC-2 *(written, not run: DB test `ideas-api`)*: one vote per learner per idea; the author cannot vote on their own idea; vote and unvote keep `voteCount` equal to the number of `IdeaVote` rows, including after a merge.
+- [ ] AC-3 *(written, not run: DB test `ideas-api`; pure rules in `feedback-core`)*: an admin changes an idea's status; the author gets an in-app notification with a link; a Declined move without a reason is refused; every move is in `IdeaStatusEvent` and the audit log.
+- [ ] AC-4 *(written, not run: DB test `ideas-api`; pure rules in `feedback-core`)*: merging copies votes without double counting, hides the merged idea, redirects to the survivor, notifies its author, and refuses a loop.
+- [ ] AC-5 *(written, not run: pure ranking in `feedback-core`; institution scope in DB test `ideas-api`)*: while a title is typed, up to 5 similar ideas appear from the learner's institution only; ideas of another institution never appear.
+- [ ] AC-6 *(written, not run: browser `feedback-learner`, `feedback-customize`; dashboard card written, not seen in a browser)*: "You asked, we built" lists Shipped ideas with their note and date.
+- [ ] AC-7 *(written, not run: pure cleaning in `feedback-core`; DB test `issues-api`; browser `feedback-learner`)*: a learner files a report from any page with path, role, browser, screen size and last error attached; the path has no query string and no `/invite/` or `/reset` path; the learner can untick the error.
+- [ ] AC-8 *(written, not run: DB test `issues-api`)*: a learner sees only their own reports in `/issues` and in `GET /issues`; another learner opening a report by URL or id gets 404; an admin of another institution gets 404.
+- [x] AC-9 (pure test `feedback-dto.test.ts` checks the allow-list builders that every learner route uses; the routes' live JSON was not captured): no learner API response contains an internal note, a note list, or an assignee. A test serialises every learner route's output and checks for those keys and for the note text.
+- [ ] AC-10 *(written, not run: DB test `issues-api`; browser `feedback-admin`)*: after an admin sets Fixed, the reporter sees "Is it working now?"; Yes closes it; No reopens it to In progress and adds 1 to `reopenCount`; only the reporter can answer; a report that is not Fixed refuses the call.
+- [ ] AC-11 *(written, not run: pure `feedback-text`; DB test `feedback-files`)*: text with an email, phone number, ID number or API key is stored with it replaced, and the response says how many were removed; the privacy note shows on every text box and screenshot picker.
+- [ ] AC-12 *(written, not run: pure `feedback-rewards-core`; DB test `feedback-rewards`)*: XP: +10 for an idea, only for the first 3 contributions of a day (idea and confirmed reports together); +25 once when an idea first reaches Planned or Shipped; +10 when an admin confirms a report; replaying the same request awards nothing twice; an admin gets no XP for their own item. Idea Spark, Bug Hunter and Shaper are awarded once each.
+- [ ] AC-13 *(written, not run: pure `customize`, `feedback-routes`; browser `feedback-customize`)*: with `feedback.ideas` or `feedback.issues` off, the menu entry, the pages, the admin screens, the floating button and every API route of that sub-module are closed (404), and turning it back on restores everything with no data lost.
+- [ ] AC-14 *(written, not run: pure `feedback-routes` (route order); smoke script updated, not run against a deployment)*: signed-out requests get 401 from every new API route and a redirect to sign-in from every new page; the smoke test checks these.
+- [ ] AC-15 *(written, not run: DB test `issues-api` (query not run))*: a Blocker report notifies the institution's admins and the super admins once; a report set to Blocker later does the same once.
+- [ ] AC-16 *(written, not run: DB test `feedback-files`; rate limits set in the routes, no 429 test)*: rate limits return 429 when exceeded; an upload attached by someone other than its uploader, or from another institution, is refused.
+- [x] AC-17 (pure tests `i18n-coverage`, `api-docs`): every new learner page and component passes the i18n coverage test (no plain English outside `<Tr>` / `t()`); the OpenAPI document is regenerated and its test passes.
 
 ## 12. Open questions
 **For Vishal**
@@ -199,7 +199,7 @@ First slice. Each criterion has a test (pure test, database test or browser test
 7. **Item 7 (+1 on reports)** conflicts with "own reports only" (section 10).
 
 **Unchecked (could not be confirmed from the repo without running code)**
-- The query that finds the super admins to alert on a Blocker (`globalRole` and `super_admin` memberships): written in the plan, not run.
-- Whether `servable()` in `files.ts` serves a screenshot when no virus scanner is configured in production (ClamAV is not set up). Read the function before relying on image display.
-- Real-database behaviour of every new query and of the migration: no test database is available here (`TEST_DATABASE_URL` is unset).
-- How the Shell renders a notification whose template is new (`idea_status`, `issue_status`): the list returns `template` and the payload, but the rendering code was not read.
+- **Still open:** the query that finds the super admins to alert on a Blocker (`blockerRecipients` in `lib/domain/issues.ts`): written, covered by a DB test that has not run.
+- Whether `servable()` in `files.ts` serves a screenshot when no virus scanner is configured in production (ClamAV is not set up). **Checked by reading `servable()`:** an image saved as `validated` (signature-checked PNG, JPG or WebP, no virus scan) is served in production; PDFs and videos are refused at upload without a scanner. Screenshots therefore show, but are not virus-scanned.
+- **Still open:** real-database behaviour of every new query and of the migration: no test database was available (`TEST_DATABASE_URL` unset).
+- How the Shell renders a notification whose template is new (`idea_status`, `issue_status`): the list returns `template` and the payload, but **Checked by reading `components/app/Shell.tsx`:** the bell renders the payload's `title`, `body`, `href` and `tone` for any template, and the tones used (`info`, `ok`, `warn`) are the ones other templates already use. Not seen in a browser.

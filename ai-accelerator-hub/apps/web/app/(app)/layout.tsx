@@ -59,8 +59,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   else if (!learner) nav.push({ href: '/showcase', label: 'Showcase', icon: 'star', group: 'Community' });
   if (hasPerm(ctx, 'community:moderate')) nav.push({ href: '/admin/moderation', label: 'Moderation', icon: 'shield', group: 'Community' });
   if (hasPerm(ctx, 'institute:manage')) { // learner ideas and problem reports: the staff side (docs/specs/LEARNER_IDEAS_AND_ISSUES_SPEC.md)
-    nav.push({ href: '/admin/ideas', label: 'Ideas inbox', icon: 'inbox', group: 'Community' });
-    nav.push({ href: '/admin/issues', label: 'Issues board', icon: 'lifebuoy', group: 'Community' });
+    nav.push({ href: '/admin/ideas', label: 'Ideas inbox', icon: 'inbox', group: 'People' });
+    nav.push({ href: '/admin/issues', label: 'Issues board', icon: 'lifebuoy', group: 'People' });
   }
   if (hasPerm(ctx, 'cohort:manage')) nav.push({ href: '/admin/hackathons', label: 'Hackathon Builder', icon: 'users', group: 'Community' });
   if (hasPerm(ctx, 'audit:read')) nav.push({ href: '/admin/audit', label: 'Audit Log', icon: 'shield', group: 'Governance' });
