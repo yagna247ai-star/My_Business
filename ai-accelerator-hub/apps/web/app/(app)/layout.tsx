@@ -32,6 +32,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: '/feed', label: 'Feed', icon: 'compass', group: 'Community' },
     { href: '/showcase', label: 'Showcase', icon: 'award', group: 'Community' },
     { href: '/library', label: 'Open-source Library', icon: 'book', group: 'Community' },
+    { href: '/ideas', label: 'Idea Lab', icon: 'star', group: 'Community' }, // docs/specs/LEARNER_IDEAS_AND_ISSUES_SPEC.md
+    { href: '/issues', label: 'Report a Problem', icon: 'lifebuoy', group: 'Support' },
   );
   if (hasPerm(ctx, 'ai:use')) nav.push({ href: '/coach', label: 'AI Coaches', icon: 'lifebuoy', group: 'Support' });
   if (hasPerm(ctx, 'review:read')) {
@@ -89,5 +91,5 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     learner ? prisma.streak.findUnique({ where: { tenantId_userId: { tenantId: ctx.tenantId, userId: ctx.userId } } }) : Promise.resolve(null),
   ]);
   const sv = learner ? streakView(streak) : null;
-  return <Shell user={{ name: ctx.name, roleLabel: ROLE_LABEL[ctx.role], tenant: ctx.tenantName, avatarUrl: me?.avatarUrl ?? null, badge, crown: areaCrown ? `Area crown #${areaCrown.tier} · ${areaCrown.area}` : null }} nav={nav} unread={unread} institution={{ name: tenantRow?.name ?? ctx.tenantName, logoUrl: tenantRow?.logoUrl ?? null, canSwitch: ctx.superAdmin || activeMemberships > 1 }} xp={xp} streak={sv ? { status: sv.status, current: sv.current } : null}>{children}</Shell>;
+  return <Shell user={{ name: ctx.name, roleLabel: ROLE_LABEL[ctx.role], tenant: ctx.tenantName, avatarUrl: me?.avatarUrl ?? null, badge, crown: areaCrown ? `Area crown #${areaCrown.tier} · ${areaCrown.area}` : null }} nav={nav} unread={unread} institution={{ name: tenantRow?.name ?? ctx.tenantName, logoUrl: tenantRow?.logoUrl ?? null, canSwitch: ctx.superAdmin || activeMemberships > 1 }} xp={xp} streak={sv ? { status: sv.status, current: sv.current } : null} reportButton={!pathHidden(off, '/issues')}>{children}</Shell>;
 }

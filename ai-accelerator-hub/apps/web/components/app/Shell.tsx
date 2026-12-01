@@ -1,5 +1,6 @@
 'use client';
 import { HelpButton } from '@/components/help/HelpButton';
+import { ReportButton } from '@/components/feedback/ReportButton';
 import Link from 'next/link';
 import { Crown } from '@/components/app/Crown';
 import { usePathname, useRouter } from 'next/navigation';
@@ -32,7 +33,7 @@ type Notif = { id: string; title: string; body?: string; href?: string; tone?: s
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 const ago = (t: T, iso: string) => { const s = (Date.now() - Date.parse(iso)) / 1000; if (s < 60) return t('just now'); if (s < 3600) return t('{n} min ago', { n: Math.round(s / 60) }); if (s < 86400) return t('{n} h ago', { n: Math.round(s / 3600) }); return t('{n} d ago', { n: Math.round(s / 86400) }); };
 
-export function Shell({ user, nav, streak, xp, unread: unread0, children, institution }: Props & { institution?: { name: string; logoUrl: string | null; canSwitch: boolean } }) {
+export function Shell({ user, nav, streak, xp, unread: unread0, children, institution, reportButton = false }: Props & { institution?: { name: string; logoUrl: string | null; canSwitch: boolean }; reportButton?: boolean }) {
   const path = usePathname(); const router = useRouter(); const t = useT();
   const [open, setOpen] = useState(false); const [notifOpen, setNotifOpen] = useState(false); const [menuOpen, setMenuOpen] = useState(false);
   const [notes, setNotes] = useState<Notif[] | null>(null); const [unread, setUnread] = useState(unread0);
@@ -151,6 +152,7 @@ export function Shell({ user, nav, streak, xp, unread: unread0, children, instit
           </div>
         </header>
         <main id="main" tabIndex={-1}>{children}</main>
+        {reportButton && <ReportButton />}
       </div>
     </div>
   );
