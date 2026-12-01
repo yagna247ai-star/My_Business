@@ -219,6 +219,10 @@ const BADGES = [
   { code: 'streak-30', name: 'Month Master', tier: 'gold', xpBonus: 100, condition: { type: 'longest_streak', gte: 30 } },
   { code: 'boss-perfect', name: 'Right Tool, Every Time', tier: 'silver', xpBonus: 25, condition: { type: 'boss_perfect', level: 'L01_AI_EXPLORER' } },
   { code: 'hall-of-fame', name: 'Hall of Fame', tier: 'gold', xpBonus: 200, condition: { type: 'xp', gte: 2000 } },
+  // Migration 0032_ideas_issues adds these three in production. Listed here so a development reseed does not delete them.
+  { code: 'idea-spark', name: 'Idea Spark', tier: 'bronze', xpBonus: 0, condition: { type: 'ideas_submitted', gte: 1 } },
+  { code: 'bug-hunter', name: 'Bug Hunter', tier: 'bronze', xpBonus: 0, condition: { type: 'issues_confirmed', gte: 1 } },
+  { code: 'shaper', name: 'Shaper', tier: 'silver', xpBonus: 0, condition: { type: 'ideas_shipped', gte: 3 } },
 ];
 
 const ASSISTANTS = [

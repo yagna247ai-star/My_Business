@@ -62,6 +62,8 @@ model Tenant {
   unlockEvents    UnlockEvent[]
   razorpayEvents  RazorpayEvent[]
   Team            Team[]
+  ideas           Idea[]
+  issueReports    IssueReport[]
 
   @@index([slug])
   @@map("tenants")
@@ -1300,6 +1302,7 @@ model File {
   tenant      Tenant       @relation(fields: [tenantId], references: [id])
   owner       User         @relation(fields: [ownerId], references: [id])
   submissions Submission[]
+  feedbackFiles FeedbackFile[]
 
   @@index([tenantId, ownerId])
   @@index([tenantId, sha256])
@@ -1773,4 +1776,137 @@ model Invitation {
 
   @@index([tenantId, email])
   @@map("invitations")
+}
+
+// ── Learner ideas and issue reports (docs/specs/LEARNER_IDEAS_AND_ISSUES_SPEC.md, migration 0032_ideas_issues) ──
+// People are plain ids (as Invitation.createdById): the names are looked up when needed, never joined into a learner response.
+model Idea {
+  id            String    @id @default(cuid())
+  tenantId      String
+  authorId      String
+  title         String
+  body          String
+  area          String    @default("other") // courses | tools | dashboard | gamification | other
+  status        String    @default("new") // new | under_review | planned | shipped | declined (moves: lib/domain/feedbackCore.ts)
+  declineReason String?
+  publicNote    String?
+  shippedNote   String?
+  shippedAt     DateTime?
+  mergedIntoId  String? // set when an admin merges this idea into another
+  voteCount     Int       @default(0) // kept equal to the IdeaVote rows, inside one transaction
+  cohortId      String? // copied from the author at submit time, for the admin filter only
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  votes  IdeaVote[]
+  events IdeaStatusEvent[]
+
+  @@index([tenantId, status, voteCount])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, authorId])
+  @@index([mergedIntoId])
+  @@map("ideas")
+}
+
+model IdeaVote {
+  id        String   @id @default(cuid())
+  ideaId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  idea Idea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+
+  @@unique([ideaId, userId])
+  @@index([userId])
+  @@map("idea_votes")
+}
+
+model IdeaStatusEvent {
+  id         String   @id @default(cuid())
+  ideaId     String
+  actorId    String
+  fromStatus String?
+  toStatus   String
+  note       String? // public
+  createdAt  DateTime @default(now())
+
+  idea Idea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+
+  @@index([ideaId, createdAt])
+  @@map("idea_status_events")
+}
+
+model IssueReport {
+  id               String    @id @default(cuid())
+  tenantId         String
+  reporterId       String
+  title            String
+  actual           String // what happened
+  expected         String?
+  severity         String    @default("minor") // blocker | major | minor
+  status           String    @default("open") // open | acknowledged | in_progress | fixed | closed | cant_reproduce
+  pageUrl          String? // path only: no query, no fragment, never /invite or /reset
+  role             String?
+  device           String? // JSON: browser, version, os, screen. Never the address or the full user-agent
+  lastError        String? // at most 500 characters, redacted, only if the reporter left it ticked
+  assigneeId       String?
+  releaseRef       String?
+  fixedAt          DateTime?
+  verifiedAt       DateTime?
+  reopenCount      Int       @default(0)
+  blockerAlertedAt DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  notes  IssueNote[] // internal, staff only: never selected by a learner route
+  events IssueStatusEvent[]
+
+  @@index([tenantId, status, severity])
+  @@index([tenantId, reporterId, createdAt])
+  @@index([tenantId, assigneeId])
+  @@map("issue_reports")
+}
+
+model IssueNote {
+  id        String   @id @default(cuid())
+  issueId   String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  issue IssueReport @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@index([issueId, createdAt])
+  @@map("issue_notes")
+}
+
+model IssueStatusEvent {
+  id         String   @id @default(cuid())
+  issueId    String
+  actorId    String
+  fromStatus String?
+  toStatus   String
+  note       String? // public: the reporter sees it
+  createdAt  DateTime @default(now())
+
+  issue IssueReport @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@index([issueId, createdAt])
+  @@map("issue_status_events")
+}
+
+model FeedbackFile {
+  id        String   @id @default(cuid())
+  kind      String // idea | issue
+  parentId  String // the Idea or IssueReport id
+  fileId    String
+  createdAt DateTime @default(now())
+
+  file File @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@unique([kind, parentId, fileId])
+  @@index([parentId])
+  @@map("feedback_files")
 }
