@@ -45,6 +45,20 @@ describe('Customize: modules on or off for an institution', () => {
     expect(visibleNav(nav, ['tools']).map(n => n.href)).toEqual(['/ranks', '/levels', '/settings']);
   });
   it('the learner and staff menu entries each have a key, so each can be turned off', () => {
-    for (const href of ['/levels', '/onboarding', '/agent-lab', '/hackathons', '/achievements', '/ranks', '/feed', '/showcase', '/library', '/coach', '/career', '/resources', '/tools', '/review', '/review/agent-lab', '/review/help', '/admin/materials', '/admin/content', '/admin/journeys', '/admin/showcase', '/admin/moderation', '/admin/hackathons', '/settings/talent', '/admin']) expect(pathKey(href), href).not.toBeNull();
+    for (const href of ['/levels', '/onboarding', '/agent-lab', '/hackathons', '/achievements', '/ranks', '/feed', '/showcase', '/library', '/coach', '/help', '/career', '/resources', '/tools', '/review', '/review/agent-lab', '/review/help', '/admin/materials', '/admin/content', '/admin/journeys', '/admin/showcase', '/admin/moderation', '/admin/hackathons', '/settings/talent', '/admin', '/ideas', '/admin/ideas', '/issues', '/admin/issues']) expect(pathKey(href), href).not.toBeNull();
+  });
+  it('AC-13: the feedback module covers the learner and the admin pages of each sub-module', () => {
+    expect(pathKey('/ideas')).toBe('feedback.ideas'); expect(pathKey('/ideas/new')).toBe('feedback.ideas'); expect(pathKey('/ideas/abc')).toBe('feedback.ideas');
+    expect(pathKey('/admin/ideas')).toBe('feedback.ideas');
+    expect(pathKey('/issues')).toBe('feedback.issues'); expect(pathKey('/issues/abc')).toBe('feedback.issues'); expect(pathKey('/admin/issues/abc')).toBe('feedback.issues');
+    expect(pathKey('/ideasx')).toBeNull(); expect(pathKey('/admin')).toBe('analytics'); // the longest whole-segment match still wins
+    const off = ['feedback.ideas'];
+    for (const p of ['/ideas', '/ideas/new', '/ideas/x', '/admin/ideas']) expect(pathHidden(off, p), p).toBe(true);
+    for (const p of ['/issues', '/issues/x', '/admin/issues', '/admin/issues/x']) expect(pathHidden(off, p), p).toBe(false);
+    expect(isOff(toggleKey([], 'feedback', false), 'feedback.issues')).toBe(true); // the module off takes both sub-modules
+    expect(toggleKey(toggleKey([], 'feedback', false), 'feedback.issues', true)).toEqual(['feedback.ideas']);
+    expect(visibleNav([{ href: '/ideas' }, { href: '/issues' }, { href: '/admin/ideas' }], off).map(n => n.href)).toEqual(['/issues']);
+    expect(REQUIRED_KEYS).not.toContain('feedback'); // switchable, on by default
+    expect(isOff([], 'feedback.ideas')).toBe(false);
   });
 });

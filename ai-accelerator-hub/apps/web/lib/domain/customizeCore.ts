@@ -2,7 +2,8 @@
  * Customize: which modules and sub-modules an institution offers (docs/CUSTOMIZE_MODULES_SPEC.md). Pure rules, no database.
  * The saved list holds what is OFF, so a missing list means everything is on.
  */
-export type Sub = { key: string; label: string; path: string };
+/** A sub-module belongs to one path (`path`) or several (`paths`: for example a learner page and its admin page). */
+export type Sub = { key: string; label: string; path?: string; paths?: string[] };
 export type Mod = { key: string; label: string; info: string; required?: boolean; path?: string; exact?: boolean; subs?: Sub[] };
 
 export const MODULES: Mod[] = [
@@ -15,6 +16,7 @@ export const MODULES: Mod[] = [
     { key: 'community.ranks', label: 'Ranks', path: '/ranks' }, { key: 'community.feed', label: 'Feed', path: '/feed' },
     { key: 'community.showcase', label: 'Showcase', path: '/showcase' }, { key: 'community.library', label: 'Open-source Library', path: '/library' }] },
   { key: 'coach', label: 'AI Coaches', info: 'The AI coaching chat.', path: '/coach' },
+  { key: 'help', label: 'Help', info: 'The Simple Guide (sidebar link and /help page).', path: '/help' },
   { key: 'grow', label: 'Grow', info: 'Career and Resources.', subs: [
     { key: 'grow.career', label: 'Career', path: '/career' }, { key: 'grow.resources', label: 'Resources', path: '/resources' }] },
   { key: 'tools', label: 'Tools to Elevate Skills', info: 'Profile tools for learners aged 18 and over.', path: '/tools', subs: [
@@ -29,6 +31,8 @@ export const MODULES: Mod[] = [
   { key: 'community-admin', label: 'Community admin', info: 'Showcase and moderation screens and the Hackathon Builder.', subs: [
     { key: 'community-admin.showcase', label: 'Showcase', path: '/admin/showcase' }, { key: 'community-admin.moderation', label: 'Moderation', path: '/admin/moderation' },
     { key: 'community-admin.hackathons', label: 'Hackathon Builder', path: '/admin/hackathons' }] },
+  { key: 'feedback', label: 'Ideas and problem reports', info: 'Idea Lab, Report a Problem and their admin screens.', subs: [
+    { key: 'feedback.ideas', label: 'Idea Lab', paths: ['/ideas', '/admin/ideas'] }, { key: 'feedback.issues', label: 'Report a Problem', paths: ['/issues', '/admin/issues'] }] },
   { key: 'talent', label: 'Talent', info: 'Opportunities and talent profiles.', path: '/settings/talent' },
   { key: 'analytics', label: 'Analytics', info: 'The admin analytics overview.', path: '/admin', exact: true },
   { key: 'people', label: 'People', info: 'Needed to manage everyone.', required: true },
@@ -74,7 +78,7 @@ export function toggleKey(hidden: readonly string[], key: string, on: boolean): 
 
 const ENTRIES = MODULES.flatMap(m => [
   ...(m.path ? [{ key: m.key, path: m.path, exact: !!m.exact }] : []),
-  ...(m.subs ?? []).map(s => ({ key: s.key, path: s.path, exact: false })),
+  ...(m.subs ?? []).flatMap(s => [...(s.path ? [s.path] : []), ...(s.paths ?? [])].map(path => ({ key: s.key, path, exact: false }))),
 ]);
 const covers = (e: { path: string; exact: boolean }, path: string) => path === e.path || (!e.exact && path.startsWith(e.path + '/'));
 

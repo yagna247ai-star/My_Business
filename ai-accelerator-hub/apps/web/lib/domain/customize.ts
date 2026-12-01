@@ -2,7 +2,7 @@
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { hasPerm } from '@/lib/server/context';
-import { forbidden } from '@/lib/server/errors';
+import { forbidden, notFound } from '@/lib/server/errors';
 import { audit } from '@/lib/server/audit';
 import { parseSettings } from './journeyAccess';
 import { MODULES, cleanHidden, hiddenFromSettings, isOff } from './customizeCore';
@@ -13,6 +13,14 @@ export const canCustomize = (ctx: Ctx) => ctx.superAdmin || hasPerm(ctx, 'instit
 export async function hiddenModules(tenantId: string): Promise<string[]> {
   const t = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
   return hiddenFromSettings(t?.settings);
+}
+
+/**
+ * Customize for API routes: a module that is off answers 404, never 403, so a closed module does not reveal itself.
+ * Call it first in every route of the module, after signing in (a signed-out caller still gets 401).
+ */
+export async function requireModuleOn(ctx: Ctx, key: string): Promise<void> {
+  if (isOff(await hiddenModules(ctx.tenantId), key)) throw notFound();
 }
 
 export async function getCustomize(ctx: Ctx) {
