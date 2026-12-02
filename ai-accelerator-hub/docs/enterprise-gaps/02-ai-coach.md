@@ -1,6 +1,6 @@
 # 02 — AI coach assistants
 
-**Status:** not set up. Learners see "AI coaches are not set up for this institution yet."
+**Status (updated 2026-12-01):** the code supports seven providers, and `GEMINI_API_KEY` is already set on production, so the coach **may already be live**. This has not been checked, because it needs a signed-in learner with credits. Check it first (steps below).
 
 ## Current state
 
@@ -38,3 +38,14 @@
 1. Write `geminiProvider` implementing `AiProvider`, add it to `PROVIDERS`, and add a unit test.
 2. Set `GEMINI_API_KEY` (already present) and redeploy.
 3. Run the same checks as above.
+
+## Update 2026-12-01: corrections to the sections above
+- The section "Current state" is out of date. `activeProvider()` in `lib/ai/coach.ts` now returns the **LangChain provider chain** in `lib/ai/providers/langchain.ts`, not only `anthropicProvider`. Supported keys: `ANTHROPIC_API_KEY` (default model `claude-haiku-5-5`), `GEMINI_API_KEY` or `GOOGLE_API_KEY` (`gemini-2.5-flash`), `OPENAI_API_KEY` (`gpt-4o-mini`), `XAI_API_KEY` (`grok-3-mini`), `ZHIPU_API_KEY` or `GLM_API_KEY` (`glm-4-flash`), `OPENROUTER_API_KEY`, `CEREBRAS_API_KEY`. A model can be overridden per provider with `AI_MODEL_<ID>`.
+- So **Gemini is supported and no adapter needs writing.** The earlier statement that no code reads `GEMINI_API_KEY` is wrong.
+- Still true: with no key set the coach throws `notConfigured` before any credit is spent; each message spends one `ai_credits` entitlement and refunds on failure; input is redacted first.
+- Still unchecked: that the default model ids are valid on a live account; that spend tracking and the monthly and daily budgets work end to end.
+
+### How to check it now (no code)
+1. Sign in as a learner who has `ai_credits` remaining.
+2. Open AI Coaches and send one question. A real answer means a provider is live; "AI coaches are not set up" means no key is reaching the app.
+3. Confirm one credit was spent. Force a failure (for example a bad key in a preview) and confirm the credit comes back.

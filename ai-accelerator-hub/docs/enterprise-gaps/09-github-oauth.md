@@ -1,6 +1,6 @@
 # 09 — GitHub OAuth
 
-**Status:** disabled. Email and password sign-in works; GitHub sign-in and the GitHub Lab are off.
+**Status (updated 2026-12-01):** unchanged: disabled. The provider is added in `lib/auth.ts` only when both `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set. The callback must be `https://aiachub.nachikethaenterprises.business/api/auth/callback/github` (the production domain), not the `aihub.in` or `.vercel.app` addresses in older notes.
 
 ## Current state
 

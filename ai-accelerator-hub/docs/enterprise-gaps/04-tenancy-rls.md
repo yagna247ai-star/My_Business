@@ -1,6 +1,6 @@
 # 04 — Tenant isolation and Row-Level Security
 
-**Status:** isolation is enforced only by application code. Database RLS is not applied.
+**Status (updated 2026-12-01):** unchanged. Isolation is enforced only by application code. Database RLS is **deliberately not applied**: there is still no staging database and the policy file is still wrong.
 
 ## Current state
 
@@ -48,3 +48,9 @@
 4. Create a non-owner application role. Grant it only the needed privileges and point `DATABASE_URL` at it in production.
 5. Run the README verification queries on staging, plus cross-tenant integration tests: tenant A cannot read tenant B's submissions, XP ledger, or posts.
 6. Only after staging passes, apply to production and switch to `FORCE` if desired.
+
+## Update 2026-12-01
+- `withTenant()` in `lib/prisma.ts` still does not set `app.current_tenant` (it checks the id and calls the function). `packages/db/pg/rls.sql` has not been rewritten. No staging database exists, so none of steps 1 to 6 has been done, on purpose: a wrong policy on a table the app reads at sign-in could lock everyone out.
+- **The `memberships` question (step 0) is still not answered by a query.** Indirect evidence says it is fine: the production database has been written and read by every deploy since (migrations 0017 to 0031 applied, sign-in and the role smoke check pass on every release). Run the step 0 query in the Neon console once to close it.
+- Application-layer safeguards added since: every new feature scopes by `ctx.tenantId`; invitations are matched by token and email inside the institution; the last-admin guard; Customize switches per institution. None of these replaces database-level isolation.
+- Next real step stays the same: a Neon branch as staging, then the rewrite.

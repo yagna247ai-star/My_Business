@@ -2,6 +2,9 @@
 
 **Status (updated 2026-11-17):** reference seed and super-admin created in production. Demo accounts were NOT created. Admin sign-in verified on the custom domain (session returned; wrong password rejected). The seed source still contains demo passwords; the production copy was built without them.
 
+## Update 2026-12-01
+The production build never runs `seed.ts`. It runs only `seed:content` and `seed:domains` (see file 05), so demo accounts and their passwords are not created by deploys. Staff accounts are created by `provision-staff.ts`, run by hand.
+
 ## Current state
 
 - `packages/db/prisma/seed.ts` creates these accounts with fixed passwords (lines 53–57):

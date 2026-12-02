@@ -1,6 +1,6 @@
 # 08 — Graph database (Neo4j)
 
-**Status:** disabled. Optional. The app works without it.
+**Status (updated 2026-12-01):** unchanged: disabled, optional. The graph code is still untested against a live Neo4j. `lib/gamification.ts` mirrors XP to Neo4j only when `NEO4J_URI` is set, and `FEATURE_NEO4J_GRAPH` is still read by no active code.
 
 ## Current state
 

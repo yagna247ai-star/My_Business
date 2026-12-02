@@ -1,6 +1,6 @@
 # 10 — Observability (errors, analytics, tracing)
 
-**Status:** not implemented. Production has no error monitoring, product analytics, or tracing.
+**Status (updated 2026-12-01):** server error reporting to Sentry is **built, tested and deployed, but off** until `SENTRY_DSN` is set. Product analytics and tracing are still not implemented.
 
 ## Current state
 
@@ -29,3 +29,9 @@
 2. Add an alert on new error issues and on `/api/health` returning non-ok (uptime check).
 3. Optionally add PostHog for funnel events (enrolment, activity submit, AI message, payment).
 4. Trigger a test error in production and confirm it appears in Sentry.
+
+## Update 2026-12-01
+- **Built, without the Sentry SDK:** `lib/server/errorReport.ts` parses the DSN and posts one envelope (message, stack, route, method and request id) over HTTPS with a 2 second timeout, and never throws. `instrumentation.ts` calls it from Next's `onRequestError` hook for every unhandled server error, and does nothing when `SENTRY_DSN` is not set. It sends no email, name, request body or header (a test asserts the exact event keys). Tests: `test/error-report.test.ts` (4).
+- **Not covered by this:** browser (client-side) errors, source maps, performance tracing, release tracking, and alert rules. Those need the SDK or Sentry-side settings.
+- **To switch it on:** create a Sentry project, set `SENTRY_DSN` on Vercel Production, redeploy, then trigger one server error (for example call an API route with a deliberately bad internal state in a preview) and confirm it appears. Add an alert on new issues in Sentry, and an uptime check on `/api/health`.
+- PostHog and OpenTelemetry (steps 3 above) remain unbuilt. Decide whether they are wanted before spending time on them.

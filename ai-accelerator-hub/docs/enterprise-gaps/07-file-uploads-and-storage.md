@@ -1,6 +1,6 @@
 # 07 — File uploads, antivirus scanning, and storage
 
-**Status:** partly closed (2026-11-19). Image uploads work in production. PDF and video uploads stay refused until a virus scanner is attached.
+**Status (updated 2026-12-01):** unchanged: partly closed. Image uploads work; PDF and video stay refused until `CLAMAV_HOST` points at a ClamAV server. The ClamAV client (`clamavScan` in `lib/domain/files.ts`, INSTREAM, fail-closed on timeout) is written; nothing else in code is missing.
 
 ## Decision (2026-11-19)
 
