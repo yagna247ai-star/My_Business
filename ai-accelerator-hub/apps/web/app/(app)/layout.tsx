@@ -36,6 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: '/issues', label: 'Report a Problem', icon: 'lifebuoy', group: 'Support' },
   );
   if (hasPerm(ctx, 'ai:use')) nav.push({ href: '/coach', label: 'AI Coaches', icon: 'lifebuoy', group: 'Support' });
+  nav.push({ href: '/help', label: 'Help', icon: 'book', group: 'Support' }); // the Simple Guide; the "?" button in the top bar opens the same guide for the current page. Hideable in Settings, Customize.
   if (hasPerm(ctx, 'review:read')) {
     const pending = await prisma.submission.count({ where: { tenantId: ctx.tenantId, state: 'pending', userId: { not: ctx.userId } } });
     nav.push({ href: '/review', label: 'Review Queue', icon: 'inbox', group: 'Review', count: pending });

@@ -1,6 +1,6 @@
 # 11 — Vercel deployment and configuration
 
-**Status:** production deploys and serves. Several configuration items are still open.
+**Status (updated 2026-12-01):** mostly closed. Deploys are repeatable, gated and from a pushed commit, on the custom domain. Open: preview deployments share the production database, and the decision on Git-triggered deploys is written down but not revisited.
 
 ## Current state
 
@@ -44,3 +44,12 @@
 3. Add the custom domain in Vercel and update `APP_URL`, `NEXTAUTH_URL`, and the GitHub OAuth callback.
 4. Decide whether preview deployments need their own database branch (Neon branching) and their own variables.
 5. Remove `FEATURE_PAYMENTS_MOCK_FALLBACK` in the dashboard and redeploy.
+
+## Update 2026-12-01: what is true now (the sections above describe 2026-11-17)
+- **Public URL:** `https://aiachub.nachikethaenterprises.business`. The `.vercel.app` address is only the underlying deployment. `APP_URL` and `NEXTAUTH_URL` point to the custom domain.
+- **Deploys are guarded and reproducible.** `bash scripts/deploy-prod.sh`, run from the **repository root**, does: `scripts/ci/verify.sh` (dependency audit with high and critical blocking, lint, type check, unit tests, `prisma validate`, a production build; database tests and migration drift only if `TEST_DATABASE_URL` is set), then refuses unless the working tree is clean and `HEAD` equals the pushed upstream, then `vercel deploy --prod`, then confirms the domain serves the new build (promoting it if not), then runs `scripts/ci/smoke.sh`, and rolls back to the previous deployment if the smoke test fails. The build changes listed as "uncommitted" above were committed long ago.
+- **Git-triggered deploys are off on purpose:** `apps/web/vercel.json` has `"git": { "deploymentEnabled": false }`. A push does not deploy; only the script does. There is no `.github/workflows` directory. `origin` is `https://github.com/yagna247ai-star/My_Business.git`.
+- **Migrations and content seeds run in the production build** (see file 05).
+- **Scheduled jobs:** four crons in `vercel.json` (`i18n-fill`, `auto-review`, `link-health`, `identity-merge`).
+- **Gate that bit us (2026-12-01):** a newly published critical advisory (`cross-spawn`, a transitive dependency) stopped a deploy at the audit step before anything shipped. Fix is a one-package lockfile update (`npm update <package> --package-lock-only`), not `npm audit fix`, which also changes unrelated packages.
+- **Still open:** (1) preview deployments use the production database; (2) app and AI variables are set for Production only, so previews lack them; (3) `FEATURE_PAYMENTS_MOCK_FALLBACK` (and `FEATURE_NEO4J_GRAPH`, `FEATURE_GITHUB_LAB`) are not read by any active code and can be deleted from the Vercel dashboard; (4) there is no CI on GitHub: the same checks run only when someone runs the script.

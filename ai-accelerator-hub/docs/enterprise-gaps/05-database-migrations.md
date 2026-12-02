@@ -1,6 +1,6 @@
 # 05 — Database and migrations
 
-**Status:** production schema is live (70 tables), applied by hand. There is no migration history in git.
+**Status (updated 2026-12-01): mostly closed.** Migration history is in git (`0001_init` to `0031_invitations`) and every production deploy applies pending migrations automatically. Open: restore has never been tested, and the local setup still points at SQLite.
 
 ## Current state
 
@@ -33,3 +33,14 @@
 3. Commit the migrations folder. Remove it from `.gitignore`.
 4. Set Neon's retention to the required window. Run a restore into a branch and confirm the data comes back.
 5. Remove the SQLite branch from `next.config.js` and point the root `.env` at a local Postgres (for example from `docker-compose.yml`).
+
+## Update 2026-12-01: what is true now (the sections above describe 2026-11-17)
+- **Migration history exists and is committed.** `packages/db/prisma/migrations/` holds `0001_init` through `0031_invitations` plus `migration_lock.toml` with `provider = "postgresql"`. It is no longer gitignored. `prisma migrate deploy` works against production.
+- **Deploys apply migrations.** `apps/web/vercel.json` builds with `npm run vercel-build`, which runs `scripts/release-db.sh`. For production builds only (`VERCEL_ENV=production`) it runs, in order: `prisma migrate deploy`, `seed:content` (the AI-Powered Data Analytics journey into the `DEFAULT_TENANT_SLUG` institution), `seed:domains` (the domain journeys, skipping unchanged ones) and `smoke:role`. Preview and development builds never touch the database. **So deploying is what applies a migration**, and the full demo seed (`seed.ts`) is never run in production.
+- **Rule:** migrations must be additive (`CREATE TABLE IF NOT EXISTS`, no drops). Rolling code back does not undo a migration; fix forward, or restore from Neon history into a branch first.
+- **Preview builds share the production database** (see `docs/CI_CD_DEVSECOPS_SPEC.md` §4). They skip migrations and seeds, but a preview app reads production data.
+- **Still open:**
+  1. No restore has been tested. Confirm Neon's retention window and do one restore into a branch.
+  2. Scheduled `pg_dump` to object storage (mentioned in `PENDING_CREDENTIALS.md`) is not set up.
+  3. The root `.env` still has `DATABASE_URL="file:./dev.db"` and `next.config.js` still contains the SQLite-only branch, so local dev uses SQLite while production is Postgres. Database tests and the migration-drift check need a disposable Postgres in `TEST_DATABASE_URL`; none is set up, so `scripts/ci/verify.sh` skips them.
+  4. The initial `0001_init` was marked applied by hand in 2026-11 (`migrate resolve`); later migrations apply normally.
