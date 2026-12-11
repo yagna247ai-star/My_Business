@@ -15,6 +15,7 @@ describe('login page redesign', () => {
     expect(page).toContain("from '@/components/auth/LoginStage'");
     expect(page).not.toContain('<AuthCard');
     expect(authCard).toContain('<LoginStage intro={null} wide={wide}>');
+    expect(authCard).toContain('<Tr>Learn AI. Build Solutions. Become Future-Ready.</Tr>'); // tagline kept (user, 2026-12-11)
     expect(authCard).toContain('<h2 className="login-card-title"><Tv v={title} /></h2>'); // the stage headline is the page's one h1
     expect(loginCss).toMatch(/\.login-stage-wide\{grid-template-columns:minmax\(0,1fr\)/);
   });
