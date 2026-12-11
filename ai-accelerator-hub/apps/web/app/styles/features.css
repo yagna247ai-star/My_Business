@@ -583,7 +583,7 @@ main[data-wide="1"]{max-width:none !important}
 .course-filter{display:flex;gap:8px;flex-wrap:wrap}
 .course-filter .chip,.course-applied .chip,.industry-chips .chip{padding:6px 14px;border:1.5px solid var(--border, #e6e2d8);border-radius:999px;background:var(--surface, #fff);font-size:13px;font-weight:600;cursor:pointer}
 .course-filter .chip.on,.course-applied .chip.on,.industry-chips .chip.on{border-color:var(--gold, #E8B94F);background:color-mix(in srgb, var(--gold, #E8B94F) 22%, transparent)}
-.course-filter .chip-n{margin-left:4px;font-weight:500;opacity:.7}
+.course-filter .chip-n{margin-left:4px;font-weight:500}
 .course-applied{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .course-applied .chip{padding:3px 10px;font-size:12px}
 .course-section{grid-column:1 / -1;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--text-2, #6b6b6b);margin:6px 0 -2px}
