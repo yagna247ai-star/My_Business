@@ -37,6 +37,7 @@ model Tenant {
   cohorts         Cohort[]
   invitations     Invitation[]
   hackathons      Hackathon[]
+  hackathonSeasons HackathonSeason[]
   posts           Post[]
   comments        Comment[]
   reports         Report[]
@@ -497,10 +498,29 @@ model Hackathon {
   tenant  Tenant           @relation(fields: [tenantId], references: [id])
   cohort  Cohort?          @relation(fields: [cohortId], references: [id])
   entries HackathonEntry[]
+  season  HackathonSeason?
 
   @@unique([tenantId, slug])
   @@index([tenantId, status])
   @@map("hackathons")
+}
+
+/// docs/specs/HACKATHON_MODULES_SPEC.md: optional six-week season settings for a hackathon. No row = today's weekend hackathon.
+model HackathonSeason {
+  id              String    @id @default(cuid())
+  tenantId        String
+  hackathonId     String    @unique
+  templateVersion String // e.g. season-6w-v1
+  configJson      String // zod-validated by lib/domain/hackathonSeasonCore.ts
+  publishedAt     DateTime? // null = draft, staff-only
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, publishedAt])
+  @@map("hackathon_seasons")
 }
 
 model HackathonEntry {
