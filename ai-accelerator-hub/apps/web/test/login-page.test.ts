@@ -46,7 +46,7 @@ describe('login page redesign', () => {
     expect(stage).toContain('<LanguageSwitcher />');
     for (const s of ["'Learn'", "'Build'", "'Improve'", "'Show your proof'"]) expect(stage).toContain(s);
     expect(page).toMatch(/<h2[^>]*>\{t\(registered \? 'Your account is ready\. Sign in to start Level 1\.' : 'Welcome back\.'\)\}/);
-    expect(stage).not.toMatch(/violet|#8b5cf6|#7c3aed|world map/i);
+    expect(stage).not.toMatch(/violet|#8b5cf6|#7c3aed/i);
   });
 
   it('AC-7: colours come from the existing theme variables (no new theme system); the gold button keeps dark text', () => {
@@ -65,7 +65,21 @@ describe('login page redesign', () => {
     expect(loginCss).not.toMatch(/(?<![\w-])width:\s*\d{3,}px/); // max-width limits and media queries are fine
   });
 
-  it('AC-10: no animation on the login page, so nothing depends on motion', () => {
-    expect(loginCss).not.toMatch(/animation|@keyframes|transition/);
+  it('AC-10: motion lives only inside prefers-reduced-motion: no-preference, so reduced-motion visitors get a still map', () => {
+    const at = loginCss.indexOf('@media (prefers-reduced-motion:no-preference){');
+    expect(at).toBeGreaterThan(0);
+    const before = loginCss.slice(0, at), block = loginCss.slice(at);
+    expect(before).not.toMatch(/animation|@keyframes|transition/);
+    expect(block).toMatch(/\.login-arc\{animation:/);
+    expect(loginCss).not.toMatch(/transition/);
+  });
+
+  it('decision 2026-12-11: the dotted map with streaks into the Hub is decoration only (hidden from screen readers, not clickable)', () => {
+    const world = readFileSync(join(WEB, 'components/auth/LoginWorld.tsx'), 'utf8');
+    expect(stage).toContain('<LoginWorld />');
+    expect(world).toContain('aria-hidden="true"');
+    expect(world).toContain('focusable="false"');
+    expect(loginCss).toMatch(/\.login-world\{[^}]*pointer-events:none/);
+    expect(loginCss).toMatch(/\.login-world\{[^}]*z-index:-1/);
   });
 });

@@ -636,4 +636,20 @@ html:not([lang="en"]) *{letter-spacing:normal!important}
 .login-dot{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;border:1px solid rgba(226,199,131,.55);background:rgba(201,168,106,.08);color:#E2C783;font-size:11px;font-weight:800}
 @media (max-width:760px){.login-path{display:grid;grid-template-columns:1fr 1fr;gap:12px;justify-items:start}.login-stage::after{font-size:200px;bottom:-56px}}
 @media (max-width:460px){.login-main{width:calc(100% - 20px);padding:8px 0 24px}.login-stage{border-radius:22px;padding:24px 14px}.login-h1{font-size:36px}.login-intro{font-size:14px}.login-card{padding:20px 16px;border-radius:18px}.login-path li{font-size:12px}.login-brand small{display:none}}
+/* World map behind the headline (decision 2026-12-11): streaks from learners' cities into the Hub. */
+.login-world{position:absolute;z-index:-1;left:0;top:clamp(8px,4vw,36px);width:100%;height:auto;pointer-events:none}
+.login-dots circle{fill:#C9A86A;opacity:.26}
+.login-arc-base{fill:none;stroke:rgba(226,199,131,.13);stroke-width:.8}
+.login-arc{fill:none;stroke:#F0D28A;stroke-width:1.6;stroke-linecap:round;stroke-dasharray:14 200;stroke-dashoffset:14;opacity:0}
+.login-city{fill:#E2C783}
+.login-ping,.login-hub-ring{fill:none;stroke:#E2C783;stroke-width:1;opacity:0;transform-box:fill-box;transform-origin:center}
+.login-hub{fill:#F0D28A;filter:drop-shadow(0 0 6px rgba(240,210,138,.9))}
+@media (prefers-reduced-motion:no-preference){
+.login-arc{animation:login-flow 6.75s ease-in infinite both}
+.login-ping{animation:login-ping 6.75s ease-out infinite both}
+.login-hub-ring{animation:login-hub 2.4s ease-out infinite both}
+@keyframes login-flow{0%{stroke-dashoffset:14;opacity:0}6%{opacity:1}30%{stroke-dashoffset:-100;opacity:1}31%,100%{stroke-dashoffset:-100;opacity:0}}
+@keyframes login-ping{0%{transform:scale(1);opacity:.8}18%{transform:scale(3.2);opacity:0}100%{opacity:0}}
+@keyframes login-hub{0%{transform:scale(1);opacity:.9}100%{transform:scale(4.5);opacity:0}}
+}
 /* login-redesign:end */

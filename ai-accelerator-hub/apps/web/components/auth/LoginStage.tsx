@@ -7,6 +7,7 @@
 import Link from 'next/link';
 import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher';
 import { useT } from '@/components/i18n/I18nProvider';
+import { LoginWorld } from './LoginWorld';
 
 export function LoginStage({ children }: { children: React.ReactNode }) {
   const t = useT();
@@ -22,6 +23,7 @@ export function LoginStage({ children }: { children: React.ReactNode }) {
       </header>
       <main className="login-main">
         <section className="login-stage" aria-labelledby="pageTitle">
+          <LoginWorld />
           <p className="login-eyebrow">{t('Your next build starts here')}</p>
           <h1 id="pageTitle" className="login-h1">{t('Pick up where your proof begins.')}</h1>
           <p className="login-intro">{t('Sign in to continue your learning path, get feedback and keep your project moving.')}</p>
