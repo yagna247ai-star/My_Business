@@ -11,10 +11,12 @@ const css = readFileSync(join(WEB, 'app/styles/core.css'), 'utf8');
 const loginCss = css.slice(css.indexOf('login-redesign:start'), css.indexOf('login-redesign:end'));
 
 describe('login page redesign', () => {
-  it('uses the login-only stage; the shared AuthCard (register, reset, forgot) is unchanged', () => {
+  it('uses the stage; register, forgot/reset password, invite and change password share it through AuthCard', () => {
     expect(page).toContain("from '@/components/auth/LoginStage'");
     expect(page).not.toContain('<AuthCard');
-    expect(authCard).toContain("width: wide ? 'min(100%, 1040px)' : 'min(100%, 460px)'");
+    expect(authCard).toContain('<LoginStage intro={null} wide={wide}>');
+    expect(authCard).toContain('<h2 className="login-card-title"><Tv v={title} /></h2>'); // the stage headline is the page's one h1
+    expect(loginCss).toMatch(/\.login-stage-wide\{grid-template-columns:minmax\(0,1fr\)/);
   });
 
   it('AC-5: keeps the existing credentials flow and every state', () => {
@@ -80,6 +82,11 @@ describe('login page redesign', () => {
     expect(world).toContain('aria-hidden="true"');
     expect(world).toContain('focusable="false"');
     expect(loginCss).toMatch(/\.login-world\{[^}]*pointer-events:none/);
-    expect(loginCss).toMatch(/\.login-world\{[^}]*z-index:-1/);
+    // decision 2026-12-11 (later): big map in the left column, sign-in card on the right on wide screens
+    expect(loginCss).toMatch(/@media \(min-width:980px\)\{\n\.login-stage\{grid-template-columns:minmax\(0,1fr\) 420px/);
+    expect(stage.indexOf('<LoginWorld />')).toBeLessThan(stage.indexOf('className="login-card"'));
+    // content on top of the map: the map is the left column's background layer
+    expect(stage.indexOf('className="login-copy"')).toBeLessThan(stage.indexOf('<LoginWorld />'));
+    expect(loginCss).toMatch(/\.login-world\{position:absolute;z-index:-1/);
   });
 });

@@ -2,14 +2,15 @@
 /**
  * Login-only layout (docs/specs/FRONT_LOGIN_REDESIGN_SPEC.md §2, login page). Ink-and-gold stage with the Hub headline,
  * the sign-in card and the learner path. Theme follows the saved setting through the existing CSS variables.
- * Other auth pages keep AuthCard.
+ * Other auth pages use it too, through AuthCard (same stage; their own title and form in the card).
  */
 import Link from 'next/link';
 import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher';
 import { useT } from '@/components/i18n/I18nProvider';
 import { LoginWorld } from './LoginWorld';
 
-export function LoginStage({ children }: { children: React.ReactNode }) {
+/** intro=null hides the login intro line (other auth pages); wide stacks the form under the map (register). */
+export function LoginStage({ children, intro, wide }: { children: React.ReactNode; intro?: null; wide?: boolean }) {
   const t = useT();
   const path = [t('Learn'), t('Build'), t('Improve'), t('Show your proof')];
   return (
@@ -22,15 +23,17 @@ export function LoginStage({ children }: { children: React.ReactNode }) {
         <LanguageSwitcher />
       </header>
       <main className="login-main">
-        <section className="login-stage" aria-labelledby="pageTitle">
-          <LoginWorld />
-          <p className="login-eyebrow">{t('Your next build starts here')}</p>
-          <h1 id="pageTitle" className="login-h1">{t('Pick up where your proof begins.')}</h1>
-          <p className="login-intro">{t('Sign in to continue your learning path, get feedback and keep your project moving.')}</p>
+        <section className={wide ? 'login-stage login-stage-wide' : 'login-stage'} aria-labelledby="pageTitle">
+          <div className="login-copy">
+            <LoginWorld />
+            <p className="login-eyebrow">{t('Your next build starts here')}</p>
+            <h1 id="pageTitle" className="login-h1">{t('Pick up where your proof begins.')}</h1>
+            {intro !== null && <p className="login-intro">{t('Sign in to continue your learning path, get feedback and keep your project moving.')}</p>}
+            <ol className="login-path" aria-label={t('The learner journey')}>
+              {path.map((p, i) => <li key={i}><span className="login-dot" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span><b>{p}</b></li>)}
+            </ol>
+          </div>
           <div className="login-card">{children}</div>
-          <ol className="login-path" aria-label={t('The learner journey')}>
-            {path.map((p, i) => <li key={i}><span className="login-dot" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span><b>{p}</b></li>)}
-          </ol>
         </section>
       </main>
     </div>
