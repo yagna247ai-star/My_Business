@@ -18,22 +18,8 @@ import { AGENTS, buildGuide, type OS } from '@/lib/domain/setupGuide';
 import { diagnose } from '@/lib/domain/troubleshoot';
 import type { AgentCode } from '@/lib/domain/personalise';
 
-/* ---------- Redaction ---------- */
-const RULES: [RegExp, string][] = [
-  [/sk-ant-[A-Za-z0-9_-]{20,}/g, '[api key removed]'],
-  [/sk-[A-Za-z0-9_-]{20,}/g, '[api key removed]'],
-  [/AKIA[0-9A-Z]{16}/g, '[aws key removed]'],
-  [/gh[pousr]_[A-Za-z0-9]{20,}/g, '[github token removed]'],
-  [/AIza[0-9A-Za-z_-]{30,}/g, '[api key removed]'],
-  [/\b[\w.+-]+@[\w-]+\.[\w.]+\b/g, '[email removed]'],
-  [/(?<!\d)(?:\+91[\s-]?)?[6-9]\d{9}(?!\d)/g, '[phone removed]'],
-  [/\b\d{4}\s?\d{4}\s?\d{4}\b/g, '[id number removed]'],
-];
-export function redact(text: string) {
-  let out = text, hits = 0;
-  for (const [re, rep] of RULES) out = out.replace(re, () => { hits++; return rep; });
-  return { text: out, redactions: hits };
-}
+import { redact } from '@aihub/ai-governance';
+export { redact };
 
 /* ---------- Provider abstraction ---------- */
 export type ChatTurn = { role: 'user' | 'assistant'; content: string };
