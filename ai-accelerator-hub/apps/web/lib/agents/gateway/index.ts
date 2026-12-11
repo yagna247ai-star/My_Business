@@ -12,7 +12,7 @@
  */
 import { AIMessage, HumanMessage, SystemMessage, type BaseMessage } from '@langchain/core/messages';
 import { RunnableLambda } from '@langchain/core/runnables';
-import { decide, type TenantPolicy, type Tier } from '@aihub/ai-governance';
+import { decide, type Principal, type TenantPolicy, type Tier } from '@aihub/ai-governance';
 import { CircuitBreaker, defaultBreaker } from './breaker';
 import { GatewayUsageCallback } from './callbacks';
 import { estimateCostMicros } from './pricing';
@@ -41,6 +41,7 @@ export * from './breaker';
 export * from './errors';
 export * from './callbacks';
 export * from './providers';
+export * from './gemini';
 
 /** Feature flag for P1/T14 V2 agent orchestration. Stays OFF by default until explicitly enabled. */
 export function isAgentsV2Enabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -322,10 +323,11 @@ export async function invokeGatewayChat(
 
   const finishReason = String(
     aiMsg.response_metadata?.finishReason ??
+      aiMsg.response_metadata?.finish_reason ??
       aiMsg.response_metadata?.stop_reason ??
       '',
   ).toLowerCase();
-  const refused = finishReason === 'refusal' || finishReason === 'safety';
+  const refused = finishReason === 'refusal' || finishReason === 'safety' || finishReason === 'recitation';
 
   return {
     text: messageTextOf(aiMsg).trim(),
@@ -395,5 +397,97 @@ export async function invokeGatewayVision(
     model,
     refused: false,
     decision: res.decision,
+  };
+}
+
+export type CoachGatewayProvider = {
+  name: string;
+  configured: () => boolean;
+  chat: (
+    model: string,
+    system: string,
+    turns: GatewayChatTurn[],
+    principal?: Principal,
+  ) => Promise<{
+    text: string;
+    tokensIn: number;
+    tokensOut: number;
+    model: string;
+    provider: string;
+    refused: boolean;
+  }>;
+  vision: (
+    model: string,
+    system: string,
+    prompt: string,
+    image: { bytes: Buffer; mime: string },
+    principal?: Principal,
+  ) => Promise<{
+    text: string;
+    tokensIn: number;
+    tokensOut: number;
+    model: string;
+    provider: string;
+    refused: boolean;
+  }>;
+};
+
+const DEFAULT_COACH_PRINCIPAL: Principal = {
+  kind: 'user',
+  id: 'learner:coach',
+  tenantId: 'platform',
+  role: 'learner',
+  ageBand: 'unknown',
+};
+
+/**
+ * Coach-facing gateway adapter (works with `GEMINI_API_KEY` or any configured gateway provider).
+ * Routes through `getModel` / `invokeGatewayChat` so T1 policy, circuit breaker, tier config,
+ * and pricing apply while keeping `AGENTS_V2` off by default.
+ */
+export function createCoachGatewayProvider(opts: GetModelOptions = {}): CoachGatewayProvider {
+  const resolveConfigured = (principal: Principal = DEFAULT_COACH_PRINCIPAL) =>
+    getModel('fast', { principal, purpose: 'learner_help', hasPersonalData: false }, opts);
+
+  return {
+    get name() {
+      const first = resolveConfigured().routes[0]?.provider;
+      return first ? `gateway:${first}` : 'hub-model-gateway';
+    },
+    configured: () => Boolean(resolveConfigured().model),
+    async chat(_model, system, turns, principal = DEFAULT_COACH_PRINCIPAL) {
+      const reply = await invokeGatewayChat(
+        'fast',
+        { principal, purpose: 'learner_help', hasPersonalData: false },
+        system,
+        turns,
+        opts,
+      );
+      return {
+        text: reply.text,
+        tokensIn: reply.tokensIn,
+        tokensOut: reply.tokensOut,
+        model: reply.model,
+        provider: reply.provider,
+        refused: reply.refused,
+      };
+    },
+    async vision(_model, system, prompt, image, principal = DEFAULT_COACH_PRINCIPAL) {
+      const reply = await invokeGatewayVision(
+        { principal, purpose: 'learner_help', hasPersonalData: false },
+        system,
+        prompt,
+        image,
+        opts,
+      );
+      return {
+        text: reply.text,
+        tokensIn: reply.tokensIn,
+        tokensOut: reply.tokensOut,
+        model: reply.model,
+        provider: reply.provider,
+        refused: reply.refused,
+      };
+    },
   };
 }

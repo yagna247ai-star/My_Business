@@ -16,18 +16,23 @@ import { childStatus, CHILD_COACH_RULES } from '@/lib/domain/childSafety';
 import { AGENTS, buildGuide, type OS } from '@/lib/domain/setupGuide';
 import { diagnose } from '@/lib/domain/troubleshoot';
 import type { AgentCode } from '@/lib/domain/personalise';
-import { classifyGatewayError, estimateCostMicros } from '@/lib/agents/gateway';
-import { langchainProvider } from '@/lib/ai/providers/langchain';
-
-import { redact } from '@aihub/ai-governance';
+import { classifyGatewayError, createCoachGatewayProvider, estimateCostMicros } from '@/lib/agents/gateway';
+import { redact, type Principal } from '@aihub/ai-governance';
 export { redact };
 
 /* ---------- Provider abstraction ---------- */
 export type ChatTurn = { role: 'user' | 'assistant'; content: string };
 export type ProviderReply = { text: string; tokensIn: number; tokensOut: number; model: string; provider?: string; refused: boolean };
-export interface AiProvider { name: string; configured(): boolean; chat(model: string, system: string, turns: ChatTurn[]): Promise<ProviderReply>; vision?(model: string, system: string, prompt: string, image: { bytes: Buffer; mime: string }): Promise<ProviderReply> }
+export interface AiProvider {
+  name: string;
+  configured(): boolean;
+  chat(model: string, system: string, turns: ChatTurn[], principal?: Principal): Promise<ProviderReply>;
+  vision?(model: string, system: string, prompt: string, image: { bytes: Buffer; mime: string }, principal?: Principal): Promise<ProviderReply>;
+}
 
-export const activeProvider = (): AiProvider | null => (langchainProvider.configured() ? langchainProvider : null);
+const gatewayCoachProvider: AiProvider = createCoachGatewayProvider();
+
+export const activeProvider = (): AiProvider | null => (gatewayCoachProvider.configured() ? gatewayCoachProvider : null);
 
 /** Map any gateway/LangChain/HTTP error to a user-facing AppError without vendor SDK classes. */
 export function mapCoachError(e: unknown): AppError {
@@ -102,7 +107,16 @@ export async function ask(ctx: Ctx, input: { assistantCode: string; message: str
   const profile = await getProfile(ctx).catch(() => null);
   const personaHint = profile ? `\n\nLearner profile: ${profile.plan.coachHint}` : '';
   // Child safety: age, not persona, decides these rules (docs/CHILD_SAFETY_POLICY.md §5).
-  const childRules = (await childStatus(ctx.tenantId, ctx.userId)).minor ? CHILD_COACH_RULES : '';
+  const isMinor = (await childStatus(ctx.tenantId, ctx.userId)).minor;
+  const childRules = isMinor ? CHILD_COACH_RULES : '';
+  const principal: Principal = {
+    kind: 'user',
+    id: ctx.userId,
+    tenantId: ctx.tenantId,
+    role: ctx.role,
+    ageBand: isMinor ? 'minor' : 'adult',
+    superAdmin: ctx.superAdmin,
+  };
   if (profile?.contextCard) ctxLine += `[Learner context card: ${redact(profile.contextCard).text.slice(0, 1200)}]\n`;
   let convo = await prisma.aiConversation.findFirst({ where: { tenantId: ctx.tenantId, userId: ctx.userId, assistantId: assistant.id }, orderBy: { updatedAt: 'desc' } });
   if (!convo) convo = await prisma.aiConversation.create({ data: { tenantId: ctx.tenantId, userId: ctx.userId, assistantId: assistant.id, title: clean.slice(0, 60) } });
@@ -111,7 +125,7 @@ export async function ask(ctx: Ctx, input: { assistantCode: string; message: str
   turns.push({ role: 'user', content: ctxLine + clean });
 
   let reply: ProviderReply;
-  try { reply = await provider.chat(assistant.model, assistant.systemPromptMd + personaHint + GUARDRAILS + childRules, turns); }
+  try { reply = await provider.chat(assistant.model, assistant.systemPromptMd + personaHint + GUARDRAILS + childRules, turns, principal); }
   catch (e) {
     await prisma.entitlement.updateMany({ where: { userId: ctx.userId, tenantId: ctx.tenantId, feature: 'ai_credits' }, data: { remaining: { increment: 1 } } });
     throw mapCoachError(e);

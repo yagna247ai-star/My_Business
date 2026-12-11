@@ -7,9 +7,9 @@
  *   2. Direct providers configured via env keys (Gemini, Anthropic, OpenAI, xAI, GLM, OpenRouter, Cerebras, Custom)
  */
 import { ChatAnthropic } from '@langchain/anthropic';
-import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatOpenAI } from '@langchain/openai';
 import type { Tier } from '@aihub/ai-governance';
+import { buildGeminiChatModel, DEFAULT_GEMINI_FAST_MODEL, resolveGeminiModelName } from './gemini';
 import type { ChatModel, GatewayModelSpec } from './types';
 
 export type ProviderDef = {
@@ -53,15 +53,9 @@ export const PROVIDER_DEFS: ProviderDef[] = [
     id: 'gemini',
     label: 'Google Gemini',
     envKeys: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
-    defaultModel: 'gemini-2.5-flash',
+    defaultModel: DEFAULT_GEMINI_FAST_MODEL,
     visionCapable: true,
-    build: (apiKey, model) =>
-      new ChatGoogleGenerativeAI({
-        apiKey,
-        model,
-        temperature: 0.4,
-        maxRetries: 1,
-      }) as unknown as ChatModel,
+    build: (apiKey, model) => buildGeminiChatModel(apiKey, model),
   },
   {
     id: 'openai',
@@ -188,6 +182,7 @@ export function defaultModelForTier(
   tier: Tier,
   env: Record<string, string | undefined> = process.env,
 ): string {
+  if (def.id === 'gemini') return resolveGeminiModelName(tier, env);
   if (tier === 'vision') {
     const v = env[`AI_VISION_MODEL_${def.id.toUpperCase()}`]?.trim();
     if (v) return v;
@@ -196,7 +191,6 @@ export function defaultModelForTier(
   if (override) return override;
   if (tier === 'reason') {
     if (def.id === 'anthropic') return 'claude-sonnet-5-5';
-    if (def.id === 'gemini') return 'gemini-2.5-pro';
     if (def.id === 'openai') return 'gpt-4o';
   }
   return def.defaultModel;
