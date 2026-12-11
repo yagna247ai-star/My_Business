@@ -32,7 +32,7 @@
 | REQ-TEAM-01 |11| Team hackathons 3-5, formation, roles, contribution tracking | Hackathons | Gamification: lb |P1|6|✅ teams + TeamMembership |
 | REQ-TEAM-02 |11| Each hackathon: problem, outcomes, rules, rubric, judges, feedback, certs; fair contribution | Hackathons | Admin: eval recorded |P1|6|✅ rubric flow |
 | REQ-EVAL-01 |12| 3-layer eval (AI, Mentor, Peer) 10 dims | Hackathons | Admin: eval |P1|6|✅ reviews + rubric_scores |
-| REQ-HACK-03 |—| Hackathon Season: six weekly build tasks + unranked Week 0, Sunday 7:00/7:30 pm IST, due next Sunday 6:59 pm, Demo Day after the last week (docs/specs/HACKATHON_MODULES_SPEC.md) | Hackathons | Admin: season preview |P1|—|🟡 schedule core + 0034 migration (not applied); screens pending |
+| REQ-HACK-03 |—| Hackathon Season: six weekly build tasks + unranked Week 0, Sunday 7:00/7:30 pm IST, due next Sunday 6:59 pm, Demo Day after the last week (docs/specs/HACKATHON_MODULES_SPEC.md) | Hackathons | Admin: season preview |P1|—|🟡 built: Builder, learner season panel, This week; 0034 not applied; DB tests written, not run |
 | REQ-EVAL-02 |12| AI never sole authority for career, appeals/human review | AI | AI: graceful fail |P1|6|✅ manual review gate |
 | REQ-GIT-01 |13| GitHub Lab Explore→Fork→Modify→Build→Deploy→Showcase, OAuth, PRs | Community | Production: deploy |P0|5|✅ OAuth + repo link |
 | REQ-GIT-02 |13| Curated OSS library (Voice AI etc., verify Voicebox) | Community | Production: — |P1|5|⏳ Curated, verified |

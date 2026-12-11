@@ -5640,6 +5640,159 @@
     }
    }
   },
+  "/api/v1/hackathons/{id}/season/publish": {
+   "post": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "post_v1_hackathons_id_season_publish",
+    "summary": "POST hackathons/{id}/season/publish",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/season/publish/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "season",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   }
+  },
+  "/api/v1/hackathons/{id}/season": {
+   "get": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "get_v1_hackathons_id_season",
+    "summary": "GET hackathons/{id}/season",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/season/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "season",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "put_v1_hackathons_id_season",
+    "summary": "PUT hackathons/{id}/season",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/season/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "season",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "JSON body (see the route source)."
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/hackathons/{id}/status": {
    "post": {
     "tags": [

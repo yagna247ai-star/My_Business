@@ -9,6 +9,7 @@ import { audit } from '@/lib/server/audit';
 import { zodFieldErrors } from '@/lib/server/http';
 import { calendarSchema, checkInOpen, classIndex, cohortWeek, dayKind, weekDates, type Calendar, type CourseDay, type Mark, type Material } from './cohortCalendar';
 import { thisWeek } from './weekPlan';
+import { cohortSeasonEvents } from './hackathonSeason';
 import { applyLocal, localChanges, type Local } from './sharingCore';
 import { copiesOf } from './sharing';
 
@@ -146,11 +147,12 @@ export async function learnerWeek(ctx: Ctx, current: { id: string; code: string 
   const week = dates.map(iso => { const k = classIndex(cal, iso); return k !== null ? courseDays[k] ?? null : null; }).filter((x): x is CourseDay => !!x);
   const cohortEnrollments = await prisma.enrollment.findMany({ where: { tenantId: ctx.tenantId, cohortId: e.cohort.id, state: { in: ['active', 'completed'] } }, select: { id: true } });
   const levelIds = new Map((await prisma.level.findMany({ where: { tenantId: ctx.tenantId, journeyId: e.journeyId }, select: { id: true, code: true } })).map(l => [l.code, l.id]));
-  const [mats, marks, peerRows, hackathons] = await Promise.all([
+  const [mats, marks, peerRows, hackathons, season] = await Promise.all([
     prisma.dayMaterial.findMany({ where: { tenantId: ctx.tenantId, contentId: { in: week.map(w => w.contentId) } }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], select: { id: true, contentId: true, title: true, kind: true, progress: { where: { userId: ctx.userId }, select: { openedAt: true, studiedAt: true, practisedAt: true } } } }),
     prisma.sessionAttendance.findMany({ where: { cohortId: e.cohort.id, userId: ctx.userId, date: { in: dates } } }),
     week.length ? prisma.dayProgress.groupBy({ by: ['levelId', 'day'], where: { enrollmentId: { in: cohortEnrollments.map(x => x.id) }, state: 'done', OR: week.map(w => ({ levelId: levelIds.get(w.levelCode) ?? '-', day: w.day })) }, _count: { _all: true } }) : Promise.resolve([]),
     prisma.hackathon.findMany({ where: { tenantId: ctx.tenantId, status: { not: 'draft' }, OR: [{ cohortId: e.cohort.id }, { cohortId: null }] }, select: { title: true, buildStartAt: true, submitDueAt: true } }),
+    cohortSeasonEvents(ctx.tenantId, e.cohort.id), // AC-3: Hackathon Season classes, help, deadlines, Demo Day
   ]);
   const materials = new Map<string, Material[]>();
   for (const m of mats) materials.set(m.contentId, [...(materials.get(m.contentId) ?? []), { id: m.id, title: m.title, kind: m.kind, opened: !!m.progress[0]?.openedAt, studied: !!m.progress[0]?.studiedAt, practised: !!m.progress[0]?.practisedAt }]);
@@ -158,6 +160,6 @@ export async function learnerWeek(ctx: Ctx, current: { id: string; code: string 
   const peers = new Map(peerRows.map(r => [`${codeOf.get(r.levelId)}:${r.day}`, { done: r._count._all, total: cohortEnrollments.length }]));
   return {
     kind: 'cohort' as const,
-    w: cohortWeek({ now, calendar: cal, courseDays, materials, attendance: new Map(marks.map(m => [`${m.date}:${m.block}`, { status: m.status, source: m.source } as Mark])), peers, sessions: Array.isArray(sched.sessions) ? sched.sessions : [], hackathons }),
+    w: cohortWeek({ now, calendar: cal, courseDays, materials, attendance: new Map(marks.map(m => [`${m.date}:${m.block}`, { status: m.status, source: m.source } as Mark])), peers, sessions: [...(Array.isArray(sched.sessions) ? sched.sessions : []), ...season.sessions], hackathons: [...hackathons, ...season.deadlines] }),
   };
 }

@@ -13,13 +13,16 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** The six-week template (verified Batch 11 cadence). It carries no task text: weekly prompts are authored per season. */
 export const SEASON_TEMPLATE = { version: 'season-6w-v1', weeks: 6, unlockTime: '19:00', liveTime: '19:30', dueTime: '18:59', demoTime: '19:30' } as const;
 
+/** Marks fixed labels for the translation key list (identity at runtime). */
+const msg = (s: string) => s;
+
 /** Week 0 first-win checklist (Hub design choice, not a portal fact). */
 export const WEEK0_CHECKLIST = [
-  { key: 'niche', label: 'Pick your niche and three project ideas' },
-  { key: 'promise', label: 'Write your one-line promise' },
-  { key: 'ask-ai', label: 'Practise one useful AI request' },
-  { key: 'agent', label: 'Set up your laptop agent' },
-  { key: 'proof', label: 'Submit a small proof' },
+  { key: 'niche', label: msg('Pick your niche and three project ideas') },
+  { key: 'promise', label: msg('Write your one-line promise') },
+  { key: 'ask-ai', label: msg('Practise one useful AI request') },
+  { key: 'agent', label: msg('Set up your laptop agent') },
+  { key: 'proof', label: msg('Submit a small proof') },
 ] as const;
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time like 19:00.');
@@ -33,7 +36,7 @@ const taskSchema = z.object({
   brief: z.string().trim().max(4000).default(''),
   evidence: z.array(z.enum(['link', 'repo', 'file', 'video', 'document'])).min(1).default(['link']),
   levelCode: z.string().trim().min(1).max(40),
-  activityIdx: z.number().int().min(0).optional(),
+  activityIdx: z.number().int().min(1).max(6).default(5), // the level's proof activity unless the admin picks another
   dueDate: isoDate.optional(),
   dueTime: hhmm.optional(),
   recordingUrl: https.optional(),
@@ -54,8 +57,11 @@ export const seasonConfigSchema = z.object({
   tasks: z.array(taskSchema).max(12).default([]),
   help: z.array(helpSchema).max(24).default([]),
   demoDay: z.object({ date: isoDate.optional(), time: hhmm.optional() }).default({}),
+  /** Optional first-win activity for Week 0; without it Week 0 is the checklist only. */
+  week0: z.object({ levelCode: z.string().trim().min(1).max(40), activityIdx: z.number().int().min(1).max(6).default(5) }).optional(),
 });
 export type SeasonConfig = z.infer<typeof seasonConfigSchema>;
+export type SeasonInput = z.input<typeof seasonConfigSchema>;
 export type SeasonTask = SeasonConfig['tasks'][number];
 
 /** Validates a draft (tasks may be missing; publishProblems decides if it can go live). Throws a ZodError on bad input. */
@@ -69,6 +75,9 @@ export function istLabel(d: Date): string {
   return `${DAYS[(w.getUTCDay() + 6) % 7]} ${w.getUTCDate()} ${MONTHS[w.getUTCMonth()]}, ${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'} IST`;
 }
 
+/** AC-5: a weekly task is an existing level activity; the learner submits there (Submission, Review, appeal, XP unchanged). */
+export const activityHref = (levelCode: string, activityIdx: number) => `/levels/${encodeURIComponent(levelCode)}/activities/${activityIdx}`;
+
 /** AC-4: Week 0 never counts towards ranks. */
 export const isRankedWeek = (week: number) => week >= 1;
 
@@ -81,7 +90,8 @@ export function seasonSchedule(c: SeasonConfig) {
   const weeks = Array.from({ length: c.weeks + 1 }, (_, week) => {
     const day = addDays(c.startDate, 7 * (week - 1));
     const opensAt = at(day, c.unlockTime);
-    const task = week === 0 ? null : c.tasks.find(t => t.week === week) ?? null;
+    const raw = week === 0 ? (c.week0 ? { week: 0, title: 'First win', brief: '', evidence: ['link' as const], ...c.week0 } as SeasonTask : null) : c.tasks.find(t => t.week === week) ?? null;
+    const task = raw ? { ...raw, href: activityHref(raw.levelCode, raw.activityIdx) } : null;
     const dueAt = at(task?.dueDate ?? addDays(day, 7), task?.dueTime ?? SEASON_TEMPLATE.dueTime);
     const live = week === 0 ? null : { at: at(day, c.liveTime), label: istLabel(at(day, c.liveTime)), link: c.liveLink ?? null, recordingUrl: task?.recordingUrl ?? null };
     return {
@@ -129,4 +139,30 @@ export function seasonVisible(
   if (viewer.staff) return true;
   if (!season.publishedAt) return false;
   return !!season.cohortId && viewer.cohortIds.includes(season.cohortId);
+}
+
+export type TaskStatus = 'level_locked' | 'to_do' | 'in_review' | 'needs_changes' | 'approved' | 'done';
+/** AC-5, AC-6: read from the existing records: the level's progress, the activity's progress and the level's latest submission. */
+export function taskStatus(p: { levelOpen: boolean; activityState: string | null; submissionState: string | null }): TaskStatus {
+  if (!p.levelOpen) return 'level_locked';
+  if (p.activityState !== 'completed') return 'to_do';
+  switch (p.submissionState) {
+    case 'pending': case 'in_review': return 'in_review';
+    case 'needs_changes': case 'rejected': return 'needs_changes';
+    case 'approved': return 'approved';
+    default: return 'done';
+  }
+}
+
+/** AC-3: the season's events in the shapes the existing This week plan (weekPlanCore) already draws. */
+export function seasonWeekEvents(s: SeasonSchedule, title: string) {
+  const sessions: { title: string; kind: string; startsAt: string; durationMin?: number; liveLink?: string | null; recordingUrl?: string | null }[] = [];
+  const deadlines: { title: string; submitDueAt: Date }[] = [];
+  for (const w of s.weeks) {
+    if (w.live) sessions.push({ title: `${title} · Week ${w.week} live class`, kind: 'live_class', startsAt: w.live.at.toISOString(), durationMin: 60, liveLink: w.live.link, recordingUrl: w.live.recordingUrl });
+    for (const h of w.help) sessions.push({ title: `${title} · Week ${w.week} help session (optional)`, kind: 'help_session', startsAt: h.at.toISOString(), durationMin: Math.round((h.endAt.getTime() - h.at.getTime()) / 60_000), liveLink: h.link, recordingUrl: h.recordingUrl });
+    if (w.week > 0 && w.task) deadlines.push({ title: `${title} · Week ${w.week}: ${w.task.title}`, submitDueAt: w.dueAt });
+  }
+  sessions.push({ title: `${title} · Demo Day`, kind: 'demo_day', startsAt: s.demoDay.at.toISOString(), durationMin: 120 });
+  return { sessions, deadlines };
 }

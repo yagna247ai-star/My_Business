@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import { requirePerm } from '@/lib/server/context';
 import { listHackathons } from '@/lib/domain/hackathon';
@@ -17,7 +18,7 @@ async function Hackathons() {
       <section className="card card-pad stack gap-8" aria-labelledby="hl">
         <h2 className="h3" id="hl">Hackathons ({hs.length})</h2>
         {hs.length === 0 && <p className="muted small">None yet.</p>}
-        <ul className="checklist">{hs.map(h => <li key={h.id}><span className="bold">{h.title}</span> <span className="muted xs">· {h.status} · {h.entries} entries</span></li>)}</ul>
+        <ul className="checklist">{hs.map(h => <li key={h.id}><span className="bold">{h.title}</span> <span className="muted xs">· {h.status} · {h.entries} entries</span> <Link className="link small" href={`/admin/hackathons/${h.id}/season`}>Season →</Link></li>)}</ul>
       </section>
       <HackathonBuilder cohorts={cohorts} />
     </div>

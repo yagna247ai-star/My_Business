@@ -1,12 +1,12 @@
 // Hackathon Season, Phase 1 tasks 1-2: template, Week 0 and schedule (docs/specs/HACKATHON_MODULES_SPEC.md). Pure: no database.
 import { describe, it, expect } from 'vitest';
 import {
-  SEASON_TEMPLATE, WEEK0_CHECKLIST, parseSeason, publishProblems, seasonSchedule, weekStates, isRankedWeek, seasonVisible, type SeasonConfig, type SeasonTask,
+  SEASON_TEMPLATE, WEEK0_CHECKLIST, parseSeason, publishProblems, seasonSchedule, weekStates, isRankedWeek, seasonVisible, taskStatus, seasonWeekEvents, type SeasonInput, type SeasonTask,
 } from '@/lib/domain/hackathonSeasonCore';
 
 // 2027-01-03 is a Sunday.
-const task = (week: number) => ({ week, title: `Build task ${week}`, brief: 'Ship one visible thing.', evidence: ['link'] as SeasonTask['evidence'], levelCode: 'L1' });
-const six = (extra: Partial<SeasonConfig> = {}) => parseSeason({ startDate: '2027-01-03', tasks: [1, 2, 3, 4, 5, 6].map(task), ...extra });
+const task = (week: number) => ({ week, title: `Build task ${week}`, brief: 'Ship one visible thing.', evidence: ['link'] as SeasonTask["evidence"], levelCode: 'L1' });
+const six = (extra: Partial<SeasonInput> = {}) => parseSeason({ startDate: '2027-01-03', tasks: [1, 2, 3, 4, 5, 6].map(task), ...extra });
 const ist = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 16).replace('T', ' '); // IST wall clock
 
 describe('season template and config', () => {
@@ -117,5 +117,42 @@ describe('Week 0 and learner states', () => {
     expect(seasonVisible(pub, { ...learner, cohortIds: ['c2'] })).toBe(false);
     expect(seasonVisible(pub, { ...learner, tenantId: 't2' })).toBe(false);
     expect(seasonVisible(pub, { tenantId: 't2', cohortIds: ['c1'], staff: true })).toBe(false);
+  });
+});
+
+describe('weekly tasks reuse the existing activity, review and XP flow', () => {
+  it('AC-4: Week 0 may point at a first-win activity; without one it is a checklist only', () => {
+    expect(seasonSchedule(six()).weeks[0].task).toBeNull();
+    const w0 = seasonSchedule(six({ week0: { levelCode: 'L1', activityIdx: 5 } })).weeks[0].task;
+    expect(w0).toMatchObject({ week: 0, levelCode: 'L1', activityIdx: 5, href: '/levels/L1/activities/5' });
+  });
+  it('AC-5: every build task links to its existing level activity page (the proof activity by default)', () => {
+    const s = seasonSchedule(six());
+    expect(s.weeks[1].task).toMatchObject({ levelCode: 'L1', activityIdx: 5, href: '/levels/L1/activities/5' });
+    const custom = seasonSchedule(six({ tasks: [{ ...task(1), activityIdx: 3 }, ...[2, 3, 4, 5, 6].map(task)] }));
+    expect(custom.weeks[1].task?.href).toBe('/levels/L1/activities/3');
+  });
+  it('AC-5, AC-6: the task status comes from the existing submission and review state', () => {
+    expect(taskStatus({ levelOpen: false, activityState: null, submissionState: null })).toBe('level_locked');
+    expect(taskStatus({ levelOpen: true, activityState: null, submissionState: null })).toBe('to_do');
+    expect(taskStatus({ levelOpen: true, activityState: 'completed', submissionState: 'pending' })).toBe('in_review');
+    expect(taskStatus({ levelOpen: true, activityState: 'completed', submissionState: 'in_review' })).toBe('in_review');
+    expect(taskStatus({ levelOpen: true, activityState: 'completed', submissionState: 'needs_changes' })).toBe('needs_changes');
+    expect(taskStatus({ levelOpen: true, activityState: 'completed', submissionState: 'rejected' })).toBe('needs_changes');
+    expect(taskStatus({ levelOpen: true, activityState: 'completed', submissionState: 'approved' })).toBe('approved');
+    expect(taskStatus({ levelOpen: true, activityState: 'completed', submissionState: null })).toBe('done');
+    expect(taskStatus({ levelOpen: true, activityState: 'skipped', submissionState: null })).toBe('to_do');
+  });
+  it('AC-3: live classes, help sessions, recordings, task deadlines and Demo Day feed the existing This week plan', () => {
+    const c = six({ liveLink: 'https://meet.example.com/live', help: [{ week: 2, date: '2027-01-14', start: '20:00', end: '21:30', link: 'https://meet.example.com/h' }],
+      tasks: [{ ...task(1), recordingUrl: 'https://rec.example.com/1' }, ...[2, 3, 4, 5, 6].map(task)] });
+    const ev = seasonWeekEvents(seasonSchedule(c), 'AI Season');
+    const live = ev.sessions.filter(x => x.kind === 'live_class');
+    expect(live).toHaveLength(6);
+    expect(live[0]).toMatchObject({ title: 'AI Season · Week 1 live class', startsAt: '2027-01-03T14:00:00.000Z', liveLink: 'https://meet.example.com/live', recordingUrl: 'https://rec.example.com/1' });
+    expect(ev.sessions.find(x => x.kind === 'help_session')).toMatchObject({ title: 'AI Season · Week 2 help session (optional)', startsAt: '2027-01-14T14:30:00.000Z', durationMin: 90 });
+    expect(ev.sessions.find(x => x.kind === 'demo_day')).toMatchObject({ title: 'AI Season · Demo Day', startsAt: '2027-02-14T14:00:00.000Z' });
+    expect(ev.deadlines[0]).toEqual({ title: 'AI Season · Week 1: Build task 1', submitDueAt: new Date('2027-01-10T13:29:00.000Z') });
+    expect(ev.deadlines).toHaveLength(6);
   });
 });

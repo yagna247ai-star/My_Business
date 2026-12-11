@@ -2,6 +2,8 @@ import { notFound } from 'next/navigation';
 import { requireCtx } from '@/lib/server/context';
 import { hackathonDetail } from '@/lib/domain/hackathon';
 import { HackathonPanels } from '@/components/hackathon/HackathonPanels';
+import { SeasonPanel } from '@/components/hackathon/SeasonPanel';
+import { learnerSeason } from '@/lib/domain/hackathonSeason';
 import { guarded } from '@/lib/server/page';
 import { Tr } from '@/components/i18n/Tr';
 import { Tv } from '@/components/i18n/Tv';
@@ -13,9 +15,11 @@ async function HackathonPage({ params }: { params: Promise<{ slug: string }> }) 
   let d;
   try { d = await hackathonDetail(ctx, slug); } catch { notFound(); }
   const b = d.board;
+  const season = await learnerSeason(ctx, b.id); // null for weekend hackathons and for anyone outside the season's cohort
   return (<>
     <section className="ph ph-plain"><h1 id="pageTitle"><Tv v={b.title} /></h1><p className="desc"><Tr>Status:</Tr> <Tv v={b.status} />{b.windows.submitDueAt ? ` · submit by ${new Date(b.windows.submitDueAt).toLocaleString('en-IN')}` : ''}</p></section>
     <article className="card card-pad" style={{ marginTop: 18 }}><h2 className="h3"><Tr>Brief</Tr></h2><p style={{ whiteSpace: 'pre-wrap' }}>{b.briefMd || <Tr>The full brief will be posted when the hackathon opens.</Tr>}</p></article>
+    {season && <SeasonPanel id={b.id} s={season} />}
     <HackathonPanels id={b.id} slug={b.slug} status={b.status} myTeam={d.myTeam} peerTasks={d.peerTasks} result={b.result} canJudge={d.canJudge} />
     <section className="card card-pad" style={{ marginTop: 18 }} aria-labelledby="board"><h2 className="h3" id="board"><Tr>Board</Tr></h2>
       {b.entries.length === 0 && <p className="desc"><Tr>No teams entered yet.</Tr></p>}

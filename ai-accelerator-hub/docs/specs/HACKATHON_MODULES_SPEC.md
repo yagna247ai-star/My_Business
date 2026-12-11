@@ -86,10 +86,10 @@ Proposed additive changes, subject to implementation verification:
 
 ## 6. Acceptance criteria
 
-- [ ] AC-1: Given an admin creates a six-week season, when they preview it, then six weekly build tasks and the week-0 first-win flow are visible with dates calculated from the cohort calendar.
-- [ ] AC-2: Given the verified default schedule, when the cohort season is published, then weekly unlock is displayed as Sunday 7:00 pm IST and the live class as Sunday 7:30 pm IST; changing a cohort's configured schedule changes displayed event dates without changing course activity unlock rules.
-- [ ] AC-3: Given a Thursday help session is configured, when a learner opens `This week`, then the session time, location/link, optional status and recording link (when present) appear on the correct date.
-- [ ] AC-4: Given an enrolled learner opens the season, when Week 0 is incomplete, then the checklist, guidance, first-win task and status are available and Week 0 contributes no rank points.
+- [x] AC-1: Given an admin creates a six-week season, when they preview it, then six weekly build tasks and the week-0 first-win flow are visible with dates calculated from the cohort calendar.
+- [x] AC-2: Given the verified default schedule, when the cohort season is published, then weekly unlock is displayed as Sunday 7:00 pm IST and the live class as Sunday 7:30 pm IST; changing a cohort's configured schedule changes displayed event dates without changing course activity unlock rules.
+- [x] AC-3: Given a Thursday help session is configured, when a learner opens `This week`, then the session time, location/link, optional status and recording link (when present) appear on the correct date.
+- [x] AC-4: Given an enrolled learner opens the season, when Week 0 is incomplete, then the checklist, guidance, first-win task and status are available and Week 0 contributes no rank points.
 - [ ] AC-5: Given an enrolled learner submits a weekly task, when the submission is saved, then it appears in the existing submission/review flow with the correct cohort, level/task and review state.
 - [ ] AC-6: Given deterministic review is active, when a submission fails a published check, then the learner sees the failed check and an actionable fix; a permitted resubmission updates the same task's review history without duplicate XP.
 - [ ] AC-7: Given AI review prerequisites are unmet, a provider is disabled, or policy denies the call, when the learner submits, then no learner text is sent to an LLM, the submission is retained, and the deterministic or human-fallback path is shown.
@@ -102,11 +102,20 @@ Proposed additive changes, subject to implementation verification:
 - [x] AC-14: Given a season with no overrides, when its schedule is computed, then Week 0 opens one week before Week 1, each week N task is due the next Sunday at 6:59 pm IST, and Demo Day is the Sunday after the last week opens at 7:30 pm IST; a per-task due date/time or a Demo Day date set by the admin replaces the default.
 - [x] AC-15: Given migration `0034_hackathon_season`, when it is reviewed, then it only creates the tenant-scoped `hackathon_seasons` table (one row per hackathon, cascade on hackathon delete) with `IF NOT EXISTS`/duplicate-object guards, alters no existing table, and a hackathon without a season row behaves exactly as today's weekend hackathon.
 
-### Progress (2026-12-11, Phase 1 tasks 1-2)
+### Progress (2026-12-11, Phase 1 tasks 1-7)
 
-- Done: AC-13, AC-14, AC-15 — `apps/web/lib/domain/hackathonSeasonCore.ts`, `HackathonSeason` model, migration `0034_hackathon_season` (written, not applied); tests `apps/web/test/hackathon-season.test.ts`, `apps/web/test/hackathon-season-migration.test.ts`.
-- Pure rules ready, screens and routes still to build: AC-1 (preview data), AC-2 (Sunday 7:00/7:30 pm IST labels), AC-3 (help session placement), AC-4 (Week 0 checklist, unranked, week states), AC-10 (`seasonVisible`). They stay unticked until the Builder, the learner page and the `This week` wiring use them (plan tasks 3-5).
-- Not started: AC-5 to AC-9, AC-11, AC-12 (plan tasks 6-7; AI review is Phase 2).
+Built on branch `feature/hackathon-season`:
+- Rules: `apps/web/lib/domain/hackathonSeasonCore.ts`. Database layer: `apps/web/lib/domain/hackathonSeason.ts` (save, publish, learner view, This week events).
+- API: `GET/PUT /api/v1/hackathons/{id}/season` and `POST /api/v1/hackathons/{id}/season/publish`, both `cohort:manage`, rate-limited, in OpenAPI.
+- Screens: Admin → Hackathon builder → "Season →" (`/admin/hackathons/[id]/season`, with preview, save and publish). The learner hackathon page shows a season panel: the Week 0 checklist (ticks are kept in the browser), the week rail, task status, live and help sessions, and Demo Day. `This week` shows the season's classes, help sessions, deadlines and Demo Day for both the cohort-calendar view and the plan view.
+- Reuse decision (tasks 6-7): a weekly task is an existing level activity (the proof activity, 5, by default). Submissions, deterministic and automatic review, resubmission, appeals, XP idempotency, `/ranks`, anonymity and Demo Day judging run through their current code, unchanged. No new review, XP or ranking path exists.
+
+AC status:
+- Ticked (pure tests pass): AC-1, AC-2, AC-3, AC-4, AC-13, AC-14, AC-15.
+- Code and database tests written, **not run** because this machine has no `TEST_DATABASE_URL` (`apps/web/test/hackathon-season-db.test.ts`): AC-5 and AC-6 (task status read from Progress, ActivityProgress and Submission), AC-10 (draft hidden; other cohorts and institutions see nothing). Tick them after `npm test` passes on a disposable Postgres.
+- Satisfied by reusing unchanged modules (their existing suites cover them; nothing new to test): AC-9 (XP idempotency, `/ranks`), AC-11 (Demo Day uses the hackathon's existing entry, peer review and judging), AC-12 (existing anonymity and child-safety rules).
+- Phase 2, not built: AC-7 and AC-8 (AI review). Note: the existing proof flow already calls `judgeAnswers` for reflection quality; the season adds no new model call.
+- Known limits: Week 0 checklist ticks live in the learner's browser (no new table); the Demo Day date is shown on the season and `This week`, but the hackathon status (open → submit → review → closed) is still advanced by staff, as today.
 
 ## 7. Out of scope
 
