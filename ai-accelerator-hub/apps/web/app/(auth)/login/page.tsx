@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import { Suspense, useState } from 'react';
-import { AuthCard } from '@/components/auth/AuthCard';
+import { LoginStage } from '@/components/auth/LoginStage';
 import { useT } from '@/components/i18n/I18nProvider';
 import { Tv } from '@/components/i18n/Tv';
 
@@ -37,24 +37,26 @@ function LoginForm() {
     }
   };
   return (
-    <AuthCard title={t('Sign in')} subtitle={t(registered ? 'Your account is ready. Sign in to start Level 1.' : 'Welcome back.')}>
-      <form className="stack gap-16" onSubmit={submit} noValidate aria-busy={busy}>
+    <LoginStage>
+      <h2 className="login-card-title">{t(registered ? 'Your account is ready. Sign in to start Level 1.' : 'Welcome back.')}</h2>
+      <p className="text-2 small" style={{ margin: '4px 0 18px' }}>{t('Sign in to your learner account.')}</p>
+      <form className="stack gap-16 login-form" onSubmit={submit} noValidate aria-busy={busy} aria-label={t('Sign in')}>
         {registered && <p className="small" role="status" style={{ background: 'var(--success-tint)', color: 'var(--success)', padding: '10px 12px', borderRadius: 12, fontWeight: 600 }}>{t('Account created. Sign in with the password you just chose.')}</p>}
         {reset && <p className="small" role="status" style={{ background: 'var(--success-tint)', color: 'var(--success)', padding: '10px 12px', borderRadius: 12, fontWeight: 600 }}>{t('Password changed. Sign in with your new password.')}</p>}
-        <div><label className="field-label" htmlFor="email">{t('Email')}</label><input className="input" id="email" name="email" type="email" inputMode="email" autoComplete="email" required disabled={busy} value={email} onChange={e => setEmail(e.target.value)} /></div>
+        <div><label className="field-label" htmlFor="email">{t('Email')}</label><input className="input" id="email" name="email" type="email" inputMode="email" autoComplete="email" required disabled={busy} value={email} onChange={e => setEmail(e.target.value)} aria-invalid={!!error} aria-describedby={error ? 'login-error' : undefined} /></div>
         <div>
           <label className="field-label" htmlFor="password">{t('Password')}</label>
           <div style={{ position: 'relative' }}>
-            <input className="input" id="password" name="password" type={showPw ? 'text' : 'password'} autoComplete="current-password" required disabled={busy} autoFocus={registered} value={password} onChange={e => setPassword(e.target.value)} style={{ paddingRight: 64 }} />
-            <button type="button" className="link small" onClick={() => setShowPw(s => !s)} aria-controls="password" aria-pressed={showPw} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', fontWeight: 700 }}>{t(showPw ? 'Hide' : 'Show')}</button>
+            <input className="input" id="password" name="password" type={showPw ? 'text' : 'password'} autoComplete="current-password" required disabled={busy} autoFocus={registered || reset} value={password} onChange={e => setPassword(e.target.value)} style={{ paddingRight: 64 }} aria-invalid={!!error} aria-describedby={error ? 'login-error' : undefined} />
+            <button type="button" className="link small login-show" onClick={() => setShowPw(s => !s)} aria-controls="password" aria-pressed={showPw}>{t(showPw ? 'Hide' : 'Show')}</button>
           </div>
           <p className="small" style={{ marginTop: 6, textAlign: 'right' }}><Link className="link" href={email.trim() ? `/forgot-password?email=${encodeURIComponent(email.trim())}` : '/forgot-password'}>{t('Forgot password?')}</Link></p>
         </div>
-        {error && <p className="field-err" role="alert" aria-live="assertive" style={{ marginTop: 0 }}><Tv v={error} /></p>}
+        {error && <p className="field-err" id="login-error" role="alert" aria-live="assertive" style={{ marginTop: 0 }}><Tv v={error} /></p>}
         <button className="btn btn-gold btn-block" type="submit" disabled={busy}>{t(busy ? 'Signing in…' : 'Sign in')}</button>
-        <p className="small text-2">{t('New here?')} <Link className="link" href="/register">{t('Create an account')}</Link></p>
+        <p className="small text-2" style={{ textAlign: 'center' }}>{t('New here?')} <Link className="link" href="/register">{t('Create an account')}</Link></p>
       </form>
-    </AuthCard>
+    </LoginStage>
   );
 }
 export default function LoginPage() { return <Suspense><LoginForm /></Suspense>; }
