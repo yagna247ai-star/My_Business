@@ -84,7 +84,9 @@ describe('login page redesign', () => {
     expect(world).toContain('focusable="false"');
     expect(loginCss).toMatch(/\.login-world\{[^}]*pointer-events:none/);
     // decision 2026-12-11 (later): big map in the left column, sign-in card on the right on wide screens
-    expect(loginCss).toMatch(/@media \(min-width:980px\)\{\n\.login-stage\{grid-template-columns:minmax\(0,1fr\) 420px/);
+    const desk = loginCss.slice(loginCss.indexOf('@media (min-width:980px){'));
+    expect(desk).toMatch(/\.login-stage\{min-height:calc\(100vh - 72px\);border-radius:0;[^}]*grid-template-columns:minmax\(0,1fr\) 440px/); // full screen, card on the right
+    expect(desk).toMatch(/\.login-main\{width:100%;max-width:none;margin:0;padding:0/);
     expect(stage.indexOf('<LoginWorld />')).toBeLessThan(stage.indexOf('className="login-card"'));
     // content on top of the map: the map is the left column's background layer
     expect(stage.indexOf('className="login-copy"')).toBeLessThan(stage.indexOf('<LoginWorld />'));
