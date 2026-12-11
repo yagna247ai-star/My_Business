@@ -64,6 +64,21 @@ model Tenant {
   Team            Team[]
   ideas           Idea[]
   issueReports    IssueReport[]
+  interviewIQProfiles      InterviewIQProfile[]
+  careerResumes            CareerResume[]
+  resumeVersions           ResumeVersion[]
+  careerOpportunities      CareerOpportunity[]
+  opportunityStageEvents   OpportunityStageEvent[]
+  jobSourceSubscriptions   JobSourceSubscription[]
+  resumeMatches            ResumeMatch[]
+  careerConsents           CareerConsent[]
+  emailAliases             EmailAlias[]
+  emailImports             EmailImport[]
+  readinessTasks           ReadinessTask[]
+  practiceSessions         PracticeSession[]
+  practiceAttempts         PracticeAttempt[]
+  interviewDebriefs        InterviewDebrief[]
+  interviewIQActivities    InterviewIQActivity[]
 
   @@index([slug])
   @@map("tenants")
@@ -117,6 +132,21 @@ model User {
   auditLogs         AuditLog[]
   notificationPrefs NotificationPreference[]
   Order             Order[]
+  interviewIQProfiles      InterviewIQProfile[]
+  careerResumes            CareerResume[]
+  resumeVersions           ResumeVersion[]
+  careerOpportunities      CareerOpportunity[]
+  opportunityStageEvents   OpportunityStageEvent[]
+  jobSourceSubscriptions   JobSourceSubscription[]
+  resumeMatches            ResumeMatch[]
+  careerConsents           CareerConsent[]
+  emailAliases             EmailAlias[]
+  emailImports             EmailImport[]
+  readinessTasks           ReadinessTask[]
+  practiceSessions         PracticeSession[]
+  practiceAttempts         PracticeAttempt[]
+  interviewDebriefs        InterviewDebrief[]
+  interviewIQActivities    InterviewIQActivity[]
 
   @@index([email])
   @@map("users")
@@ -1301,8 +1331,9 @@ model File {
 
   tenant      Tenant       @relation(fields: [tenantId], references: [id])
   owner       User         @relation(fields: [ownerId], references: [id])
-  submissions Submission[]
+  submissions   Submission[]
   feedbackFiles FeedbackFile[]
+  careerResumes CareerResume[]
 
   @@index([tenantId, ownerId])
   @@index([tenantId, sha256])
@@ -1911,4 +1942,468 @@ model FeedbackFile {
   @@unique([kind, parentId, fileId])
   @@index([parentId])
   @@map("feedback_files")
+}
+
+// ── InterviewIQ (docs/specs/INTERVIEWIQ_SPEC.md, migration 0033_interviewiq) ──
+// Phase 1 DB layer only: owner/tenant-isolated career workspace.
+// Final decisions applied:
+//   1) Audience: verified adults only (`adultVerifiedAt` on InterviewIQProfile; complements UserSetting.ageBand).
+//   2) Job source: pasted JDs / manual only by default (`sourceType = "manual"`, JobSourceSubscription disabled by default).
+//   3) Email intake: pasted text only in Phase 1 (`intakeMode = "paste"`), forwarding alias deferred (`EmailAlias.enabled = false`, minimal metadata only); NO raw email bodies or attachments stored; NO Phase 2 EmailConnection / OAuth token table.
+//   4) AI provider: none by default (`aiProvider = "none"`), per-request user consent (`CareerConsent`) before any resume/JD text leaves the app; Hub gateway (P0 T3) with Gemini as first adapter later.
+//   5) Retention: resumes/debriefs kept until user deletes or 12 months inactive (`retentionDays = 365`, `lastActiveAt` on profile); email-derived metadata 90 days (`retentionDays = 90`); no raw email bodies stored.
+//   6) Market figures: left out of main screens (`showOnMainScreens = false`, `unverifiedQualification = true`).
+//   7) Scoring: 5 dimensions equal weight (`weight = 1.0`), no pass/fail verdict column.
+//   8) Gamification: separate `InterviewIQActivity` ledger (does not alter Hub XpLedger/Streak/Badge/LeaderboardSnapshot).
+//   - CareerOpportunity is strictly separate from the tenant-level Talent Marketplace `Opportunity` model.
+
+model InterviewIQProfile {
+  id                         String    @id @default(cuid())
+  tenantId                   String
+  userId                     String
+  targetRoles                String    @default("[\"data_architect\"]") // JSON string[]
+  timezone                   String    @default("Asia/Kolkata")
+  locale                     String    @default("en")
+  gamificationEnabled        Boolean   @default(false) // opt-in per spec §3.15
+  aiProvider                 String    @default("none") // none | hub_gateway_gemini (none by default; requires per-request CareerConsent)
+  adultVerifiedAt            DateTime? // verified-adult audience gate
+  lastActiveAt               DateTime  @default(now()) // tracks 12-month inactivity retention window
+  resumeDebriefRetentionDays Int       @default(365) // kept until user deletes or 12 months inactive
+  emailMetadataRetentionDays Int       @default(90) // email-derived metadata retained 90 days
+  retentionPolicyVersion     String    @default("v1")
+  deletionRequestedAt        DateTime?
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+  @@map("interviewiq_profiles")
+}
+
+model CareerResume {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  userId             String
+  title              String
+  sourceFileId       String? // optional; MVP uses pasted plainText first
+  plainText          String
+  contentHash        String
+  status             String    @default("active") // active | archived | deleted
+  retentionDays      Int       @default(365) // kept until user deletes or 12 months inactive
+  retentionExpiresAt DateTime?
+  legalHoldUntil     DateTime?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceFile File?           @relation(fields: [sourceFileId], references: [id], onDelete: SetNull)
+  versions   ResumeVersion[]
+
+  @@unique([id, tenantId, userId])
+  @@index([tenantId, userId, status])
+  @@index([tenantId, userId, contentHash])
+  @@map("interviewiq_resumes")
+}
+
+model ResumeVersion {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  userId             String
+  resumeId           String
+  opportunityId      String?
+  parentVersionId    String?
+  label              String
+  content            String
+  changeSummary      String    @default("")
+  status             String    @default("draft") // draft | reviewed | archived
+  reviewedAt         DateTime?
+  retentionDays      Int       @default(365) // kept until user deletes or 12 months inactive
+  retentionExpiresAt DateTime?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resume        CareerResume       @relation(fields: [resumeId, tenantId, userId], references: [id, tenantId, userId], onDelete: Cascade)
+  opportunity   CareerOpportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  parentVersion ResumeVersion?     @relation("ResumeVersionParent", fields: [parentVersionId], references: [id], onDelete: SetNull)
+  childVersions ResumeVersion[]    @relation("ResumeVersionParent")
+  matches       ResumeMatch[]
+
+  @@unique([id, tenantId, userId])
+  @@index([tenantId, userId, resumeId])
+  @@index([tenantId, userId, opportunityId])
+  @@map("interviewiq_resume_versions")
+}
+
+model CareerOpportunity {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  userId             String
+  company            String
+  title              String
+  location           String?
+  workMode           String? // remote | hybrid | onsite
+  description        String?
+  url                String?
+  sourceType         String    @default("manual") // manual | pasted_jd (allowlisted feeds disabled in Phase 1 default)
+  sourceKey          String? // nullable; unique per (tenantId, userId, sourceType) when non-null
+  sourceFetchedAt    DateTime?
+  stage              String    @default("saved") // saved | researching | ready_to_apply | applied | recruiter_screen | interview_scheduled | interviewing | offer | closed | rejected | withdrawn
+  nextAction         String?
+  nextActionAt       DateTime?
+  notes              String?
+  discoveredAt       DateTime?
+  appliedAt          DateTime?
+  archivedAt         DateTime?
+  retentionDays      Int       @default(365) // kept until user deletes or 12 months inactive
+  retentionExpiresAt DateTime?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant           Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user             User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stageEvents      OpportunityStageEvent[]
+  resumeVersions   ResumeVersion[]
+  matches          ResumeMatch[]
+  practiceSessions PracticeSession[]
+  debriefs         InterviewDebrief[]
+  emailImports     EmailImport[]
+
+  @@unique([id, tenantId, userId])
+  @@unique([tenantId, userId, sourceType, sourceKey])
+  @@index([tenantId, userId, stage])
+  @@index([tenantId, userId, archivedAt])
+  @@map("interviewiq_opportunities")
+}
+
+model OpportunityStageEvent {
+  id            String   @id @default(cuid())
+  tenantId      String
+  userId        String
+  opportunityId String
+  fromStage     String?
+  toStage       String
+  note          String?
+  createdAt     DateTime @default(now())
+
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opportunity CareerOpportunity @relation(fields: [opportunityId, tenantId, userId], references: [id, tenantId, userId], onDelete: Cascade)
+
+  @@index([tenantId, userId, opportunityId, createdAt])
+  @@map("interviewiq_opportunity_stage_events")
+}
+
+model JobSourceSubscription {
+  id            String    @id @default(cuid())
+  tenantId      String
+  userId        String
+  sourceType    String // allowlisted source type only; enforced server-side
+  sourceUrl     String
+  cadence       String    @default("manual") // manual | daily | weekly
+  enabled       Boolean   @default(false) // disabled by default; pasted JDs only until source terms/cost approved
+  lastFetchedAt DateTime?
+  lastStatus    String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, sourceType, sourceUrl])
+  @@index([tenantId, userId, enabled])
+  @@map("interviewiq_job_source_subscriptions")
+}
+
+model ResumeMatch {
+  id                  String    @id @default(cuid())
+  tenantId            String
+  userId              String
+  opportunityId       String
+  resumeVersionId     String
+  rubricVersion       String
+  aiProvider          String    @default("none") // none (local deterministic rubric) | hub_gateway_gemini
+  alignmentScore      Float? // nullable: "Not enough information" when evidence is missing
+  confidence          Float?
+  atsKeywordCoverage  Float?
+  semanticScopeFit    Float?
+  dimensions          String    @default("{}") // JSON
+  matchedEvidence     String    @default("[]") // JSON
+  gaps                String    @default("[]") // JSON
+  processingConsentId String?
+  retentionDays       Int       @default(365) // kept until user deletes or 12 months inactive
+  retentionExpiresAt  DateTime?
+  deletedAt           DateTime?
+  createdAt           DateTime  @default(now())
+
+  tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opportunity       CareerOpportunity @relation(fields: [opportunityId, tenantId, userId], references: [id, tenantId, userId], onDelete: Cascade)
+  resumeVersion     ResumeVersion     @relation(fields: [resumeVersionId, tenantId, userId], references: [id, tenantId, userId], onDelete: Cascade)
+  processingConsent CareerConsent?    @relation(fields: [processingConsentId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, userId, opportunityId, createdAt])
+  @@index([tenantId, userId, resumeVersionId])
+  @@map("interviewiq_resume_matches")
+}
+
+model CareerConsent {
+  id             String    @id @default(cuid())
+  tenantId       String
+  userId         String
+  purpose        String // model_resume_processing | email_read | email_extraction
+  provider       String
+  scope          String    @default("{}") // JSON
+  grantedAt      DateTime  @default(now())
+  revokedAt      DateTime? // append-only audit: revoke sets timestamp without erasing record
+  noticeVersion  String
+  legalHoldUntil DateTime?
+  createdAt      DateTime  @default(now())
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matches ResumeMatch[]
+
+  @@index([tenantId, userId, purpose, revokedAt])
+  @@map("interviewiq_consents")
+}
+
+/// Minimal forwarding-alias metadata per spec §4; deferred and disabled by default in Phase 1 (pasted text only).
+/// Never stores routing secrets, raw email bodies, or attachments.
+model EmailAlias {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  userId             String
+  addressHash        String    @unique // one-way hash only; never log or store plaintext routing secret
+  enabled            Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  disabledAt         DateTime?
+  retentionDays      Int       @default(90) // email-derived metadata retained 90 days
+  retentionExpiresAt DateTime?
+  deletedAt          DateTime?
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  imports EmailImport[]
+
+  @@unique([id, tenantId, userId])
+  @@index([tenantId, userId, enabled])
+  @@map("interviewiq_email_aliases")
+}
+
+/// Structured-only metadata extracted from pasted text (Phase 1 default) or a deferred future alias.
+/// Retained 90 days; raw email bodies and attachments are discarded ephemerally and NEVER persisted.
+model EmailImport {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  userId             String
+  aliasId            String? // null when intakeMode = "paste"
+  opportunityId      String?
+  intakeMode         String    @default("paste") // paste | alias
+  idempotencyKey     String
+  receivedAt         DateTime?
+  senderDomain       String? // optional minimal provenance only
+  extractedFields    String    @default("{}") // JSON: company, role, stage, date, nextAction
+  confidence         Float?
+  confirmedAt        DateTime?
+  retentionDays      Int       @default(90) // email-derived metadata retained 90 days
+  retentionExpiresAt DateTime?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alias       EmailAlias?        @relation(fields: [aliasId], references: [id], onDelete: SetNull)
+  opportunity CareerOpportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, userId, idempotencyKey])
+  @@index([tenantId, userId, confirmedAt])
+  @@index([tenantId, userId, aliasId])
+  @@map("interviewiq_email_imports")
+}
+
+/// Versioned shared role competency catalog (no user-private fields).
+model RoleCompetency {
+  id            String   @id @default(cuid())
+  roleKey       String // data_architect | data_platform_manager | genai_ai_architect | solutions_architect
+  code          String
+  name          String
+  description   String
+  dimensionKey  String? // requirements_scoping | estimation_unit_economics | core_architecture_data_modeling | domain_deep_dives | operational_rigor_governance
+  weight        Float    @default(1.0) // equal-weight default per plan decision 7
+  required      Boolean  @default(true)
+  rubricVersion String
+  sourceRef     String?
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tasks ReadinessTask[]
+
+  @@unique([roleKey, code, rubricVersion])
+  @@index([roleKey, active, rubricVersion])
+  @@map("interviewiq_role_competencies")
+}
+
+model ReadinessTask {
+  id           String    @id @default(cuid())
+  tenantId     String
+  userId       String
+  roleKey      String
+  competencyId String
+  debriefId    String? // links debrief-derived next-time plan items (AC-29)
+  title        String
+  kind         String    @default("drill") // drill | study | project | behavioral | debrief_followup
+  status       String    @default("todo") // todo | in_progress | done | skipped
+  dueAt        DateTime?
+  completedAt  DateTime?
+  sourceRef    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  competency RoleCompetency    @relation(fields: [competencyId], references: [id], onDelete: Restrict)
+  debrief    InterviewDebrief? @relation(fields: [debriefId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, userId, roleKey, status])
+  @@index([tenantId, userId, competencyId])
+  @@map("interviewiq_readiness_tasks")
+}
+
+model PracticeSession {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  userId             String
+  opportunityId      String?
+  roleKey            String
+  roundType          String // system_design | data_architecture | ai_architecture | platform_leadership | solutions | behavioral
+  startedAt          DateTime  @default(now())
+  completedAt        DateTime?
+  status             String    @default("in_progress") // in_progress | paused | completed | abandoned
+  overallFeedback    String?
+  retentionDays      Int       @default(365) // kept until user deletes or 12 months inactive
+  retentionExpiresAt DateTime?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opportunity CareerOpportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  attempts    PracticeAttempt[]
+
+  @@unique([id, tenantId, userId])
+  @@index([tenantId, userId, roleKey, status])
+  @@index([tenantId, userId, opportunityId])
+  @@map("interviewiq_practice_sessions")
+}
+
+model PracticeAttempt {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  userId             String
+  sessionId          String
+  prompt             String
+  answerText         String?
+  rubricVersion      String    @default("v1")
+  rubricScores       String    @default("{}") // JSON: five shared dimensions (equal weight), each integer 1..5 or null; no pass/fail verdict
+  evidenceNotes      String?
+  feedback           String?
+  durationSec        Int?
+  retentionDays      Int       @default(365) // kept until user deletes or 12 months inactive
+  retentionExpiresAt DateTime?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session PracticeSession @relation(fields: [sessionId, tenantId, userId], references: [id, tenantId, userId], onDelete: Cascade)
+
+  @@index([tenantId, userId, sessionId, createdAt])
+  @@map("interviewiq_practice_attempts")
+}
+
+model InterviewDebrief {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  userId             String
+  opportunityId      String
+  interviewAt        DateTime
+  roundType          String?
+  wentWell           String
+  difficulties       String
+  unanswered         String?
+  feedbackReceived   String?
+  confidence         Int? // 1..5 optional self-rating
+  nextPlan           String
+  readinessAppliedAt DateTime?
+  retentionDays      Int       @default(365) // kept until user deletes or 12 months inactive
+  retentionExpiresAt DateTime?
+  legalHoldUntil     DateTime?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opportunity    CareerOpportunity @relation(fields: [opportunityId, tenantId, userId], references: [id, tenantId, userId], onDelete: Cascade)
+  readinessTasks ReadinessTask[]
+
+  @@index([tenantId, userId, opportunityId, interviewAt])
+  @@map("interviewiq_debriefs")
+}
+
+/// Separate InterviewIQ gamification activity ledger (independent of Hub XpLedger/Streak/Badge).
+model InterviewIQActivity {
+  id             String   @id @default(cuid())
+  tenantId       String
+  userId         String
+  activityType   String // drill_completed | mock_completed | debrief_saved
+  entityType     String
+  entityId       String
+  occurredAt     DateTime @default(now())
+  idempotencyKey String   @unique
+  xpAwarded      Int      @default(0)
+  metadata       String? // JSON
+  createdAt      DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, occurredAt])
+  @@index([tenantId, userId, entityType, entityId])
+  @@map("interviewiq_activities")
+}
+
+/// Curated shared market research findings (no user-private fields).
+/// Decision 6: market figures left out of main screens (`showOnMainScreens = false` by default).
+model MarketResearchItem {
+  id                      String    @id @default(cuid())
+  roleKey                 String
+  region                  String
+  seniority               String
+  finding                 String
+  sourceUrl               String
+  sourceTitle             String
+  publishedAt             DateTime?
+  checkedAt               DateTime
+  confidence              String // high | medium | low
+  expiresAt               DateTime?
+  editorStatus            String    @default("draft") // draft | verified | archived
+  showOnMainScreens       Boolean   @default(false) // decision 6: omitted from main product screens
+  unverifiedQualification Boolean   @default(true) // AC-32: mark reported/unverified until primary-source verified
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@index([roleKey, region, seniority, editorStatus])
+  @@index([checkedAt])
+  @@map("interviewiq_market_research_items")
 }
