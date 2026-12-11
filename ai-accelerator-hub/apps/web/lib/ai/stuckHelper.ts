@@ -3,12 +3,13 @@
  *   1. If the learner has not said what they tried, ask first.
  *   2. Otherwise give ONE hint (never the full answer), building on earlier hints.
  *   3. After three hints, hand over to a mentor.
- * The model is Gemini, through the app's provider registry. With no Gemini key, or if the call fails,
- * the helper says so plainly (FALLBACK) and never invents an answer.
+ * Routes through the in-app model gateway (`getModel('fast', ...)`, P0 T4) with no direct vendor coupling.
+ * With no configured model or if the call fails, the helper says so plainly (FALLBACK) and never invents an answer.
  */
 import { Annotation, StateGraph, START, END } from '@langchain/langgraph';
 import { HumanMessage } from '@langchain/core/messages';
-import { PROVIDER_DEFS } from '@/lib/ai/providers/langchain';
+import type { Principal } from '@aihub/ai-governance';
+import { getModel, messageTextOf, type GetModelOptions } from '@/lib/agents/gateway';
 
 export const MAX_HINTS = 3;
 export const FALLBACK = 'The AI helper is not available right now, so it will not guess. Re-read the lesson for this step, check your data, or ask your mentor from the review page.';
@@ -20,6 +21,14 @@ export type HelperInput = { question: string; tried: string; hints: string[]; le
 export type HelperResult = { step: Step; reply: string; hints: string[] };
 /** Turns a prompt into one hint. null means no model is configured. */
 export type HintModel = ((prompt: string) => Promise<string>) | null;
+
+const DEFAULT_LEARNER_PRINCIPAL: Principal = {
+  kind: 'user',
+  id: 'learner:stuck-helper',
+  tenantId: 'platform',
+  role: 'learner',
+  ageBand: 'unknown',
+};
 
 export function nextStep(s: { tried: string; hints: string[] }): Exclude<Step, 'fallback'> {
   if (!s.tried.trim()) return 'ask_tried';
@@ -69,19 +78,23 @@ function buildGraph(model: HintModel) {
     .compile();
 }
 
-export async function runStuckHelper(input: HelperInput, model: HintModel = geminiModel()): Promise<HelperResult> {
+export async function runStuckHelper(input: HelperInput, model: HintModel = gatewayHintModel()): Promise<HelperResult> {
   const out = await buildGraph(model).invoke({ ...input, hints: input.hints.slice(0, MAX_HINTS), step: 'ask_tried', reply: '' });
   return { step: out.step, reply: out.reply, hints: out.hints };
 }
 
-/** Gemini through the provider registry, or null when no Gemini key is set. */
-export function geminiModel(): HintModel {
-  const def = PROVIDER_DEFS.find(d => d.id === 'gemini')!;
-  const key = def.envKeys.map(k => process.env[k]?.trim()).find(Boolean);
-  if (!key) return null;
-  const chat = def.build(key, process.env.AI_MODEL_GEMINI?.trim() || def.defaultModel);
+/** Fast-tier model through the in-app gateway, or null when policy disallows or no provider is configured. */
+export function gatewayHintModel(
+  principal: Principal = DEFAULT_LEARNER_PRINCIPAL,
+  opts?: GetModelOptions,
+): HintModel {
+  const { model } = getModel('fast', { principal, purpose: 'learner_help', hasPersonalData: false }, opts);
+  if (!model) return null;
   return async (prompt: string) => {
-    const msg = await chat.invoke([new HumanMessage(prompt)]);
-    return typeof msg.content === 'string' ? msg.content : msg.content.map(c => ('text' in c ? c.text : '')).join('');
+    const msg = await model.invoke([new HumanMessage(prompt)]);
+    return messageTextOf(msg);
   };
 }
+
+/** Back-compat alias (P0 T4): now routes through the governed fast-tier gateway rather than hardcoding Gemini. */
+export const geminiModel = gatewayHintModel;

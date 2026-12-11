@@ -19,6 +19,28 @@
         "varsIgnorePattern": "^_",
         "caughtErrors": "none"
       }
+    ],
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          { "name": "@anthropic-ai/sdk", "message": "Import models through @/lib/agents/gateway instead of vendor SDKs." },
+          { "name": "openai", "message": "Import models through @/lib/agents/gateway instead of vendor SDKs." },
+          { "name": "@google/genai", "message": "Import models through @/lib/agents/gateway instead of vendor SDKs." },
+          { "name": "@google/generative-ai", "message": "Import models through @/lib/agents/gateway instead of vendor SDKs." },
+          { "name": "@langchain/anthropic", "message": "Import models through @/lib/agents/gateway instead of vendor SDKs." },
+          { "name": "@langchain/google-genai", "message": "Import models through @/lib/agents/gateway instead of vendor SDKs." },
+          { "name": "@langchain/openai", "message": "Import models through @/lib/agents/gateway instead of vendor SDKs." }
+        ]
+      }
     ]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["lib/agents/gateway/**"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ]
 }

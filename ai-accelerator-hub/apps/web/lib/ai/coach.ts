@@ -1,13 +1,12 @@
 /**
- * AI assistants (§14, §25, §27) — provider abstraction with Anthropic as the implemented provider.
+ * AI assistants (§14, §25, §27) — governed provider-agnostic coach service.
  * - Credentials are server-side only; with none configured the API returns AI_NOT_CONFIGURED (no fake replies).
- * - Secrets and personal data are redacted before anything leaves the server.
+ * - Secrets and personal data are redacted via @aihub/ai-governance before anything leaves the server.
  * - Per-learner quota (Entitlement ai_credits) is decremented atomically; usage and cost are recorded.
  * - Conversations are scoped to tenant + user; no other learner's data is ever placed in context.
  * - Assistants advise only: they never grade, publish, pay or change records (§27).
  */
 import { activityCoachContext } from '@/lib/domain/levelView';
-import Anthropic from '@anthropic-ai/sdk';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { badRequest, notConfigured, notFound, tooMany, AppError } from '@/lib/server/errors';
@@ -17,40 +16,26 @@ import { childStatus, CHILD_COACH_RULES } from '@/lib/domain/childSafety';
 import { AGENTS, buildGuide, type OS } from '@/lib/domain/setupGuide';
 import { diagnose } from '@/lib/domain/troubleshoot';
 import type { AgentCode } from '@/lib/domain/personalise';
+import { classifyGatewayError, estimateCostMicros } from '@/lib/agents/gateway';
+import { langchainProvider } from '@/lib/ai/providers/langchain';
 
 import { redact } from '@aihub/ai-governance';
 export { redact };
 
 /* ---------- Provider abstraction ---------- */
 export type ChatTurn = { role: 'user' | 'assistant'; content: string };
-export type ProviderReply = { text: string; tokensIn: number; tokensOut: number; model: string; refused: boolean };
+export type ProviderReply = { text: string; tokensIn: number; tokensOut: number; model: string; provider?: string; refused: boolean };
 export interface AiProvider { name: string; configured(): boolean; chat(model: string, system: string, turns: ChatTurn[]): Promise<ProviderReply>; vision?(model: string, system: string, prompt: string, image: { bytes: Buffer; mime: string }): Promise<ProviderReply> }
 
-// USD per million tokens, used only for internal cost reporting (§25). Update with pricing changes.
-const PRICE: Record<string, { in: number; out: number }> = { 'claude-opus-5-5': { in: 4, out: 20 }, 'claude-sonnet-5-5': { in: 2, out: 10 }, 'claude-haiku-5-5': { in: 0.1, out: 0.5 } };
-
-export const anthropicProvider: AiProvider = {
-  name: 'anthropic',
-  configured: () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
-  async chat(model, system, turns) {
-    const client = new Anthropic({ maxRetries: 2, timeout: 60_000 });
-    const res = await client.beta.messages.create({
-      model,
-      max_tokens: 4096,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default', // on a safety decline the API retries on a fallback model inside the same call
-      output_config: { effort: 'medium' },
-      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
-      messages: turns.map(t => ({ role: t.role, content: t.content })),
-    });
-    const text = res.content.map(b => (b.type === 'text' ? b.text : '')).join('').trim();
-    return { text, tokensIn: res.usage.input_tokens, tokensOut: res.usage.output_tokens, model: res.model, refused: res.stop_reason === 'refusal' };
-  },
-};
-// Provider chain (LangChain): Anthropic, Gemini, OpenAI, xAI Grok, GLM, OpenRouter, Cerebras, or any
-// OpenAI-compatible endpoint. Configure with API keys in the environment; see lib/ai/providers/langchain.ts.
-import { langchainProvider } from '@/lib/ai/providers/langchain';
 export const activeProvider = (): AiProvider | null => (langchainProvider.configured() ? langchainProvider : null);
+
+/** Map any gateway/LangChain/HTTP error to a user-facing AppError without vendor SDK classes. */
+export function mapCoachError(e: unknown): AppError {
+  const kind = classifyGatewayError(e);
+  if (kind === 'rate_limit') return new AppError(503, 'AI_BUSY', 'The AI coach is busy right now. Please try again in a minute.');
+  if (kind === 'auth') return notConfigured('AI', 'The AI provider rejected our credentials. An administrator has been alerted.');
+  return new AppError(503, 'AI_UNAVAILABLE', 'The AI coach is unavailable right now. Your progress is safe — please try again shortly.');
+}
 
 const GUARDRAILS = `\n\nPlatform rules (always apply):
 - You are talking to a learner on AI Accelerator Hub. Be clear, kind and brief; use plain language.
@@ -129,14 +114,10 @@ export async function ask(ctx: Ctx, input: { assistantCode: string; message: str
   try { reply = await provider.chat(assistant.model, assistant.systemPromptMd + personaHint + GUARDRAILS + childRules, turns); }
   catch (e) {
     await prisma.entitlement.updateMany({ where: { userId: ctx.userId, tenantId: ctx.tenantId, feature: 'ai_credits' }, data: { remaining: { increment: 1 } } });
-    if (e instanceof Anthropic.RateLimitError) throw new AppError(503, 'AI_BUSY', 'The AI coach is busy right now. Please try again in a minute.');
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw notConfigured('AI', 'The AI provider rejected our credentials. An administrator has been alerted.');
-    if (e instanceof Anthropic.APIError) throw new AppError(503, 'AI_UNAVAILABLE', 'The AI coach is unavailable right now. Your progress is safe — please try again shortly.');
-    throw new AppError(503, 'AI_UNAVAILABLE', 'The AI coach is unavailable right now. Please try again shortly.');
+    throw mapCoachError(e);
   }
-  const answer = reply.refused || !reply.text ? 'I can\'t help with that one. Try rephrasing, or ask your mentor.' : reply.text;
-  const price = PRICE[reply.model] || PRICE[assistant.model] || { in: 0, out: 0 };
-  const costMicros = Math.round(reply.tokensIn * price.in + reply.tokensOut * price.out);
+  const answer = reply.refused || !reply.text ? "I can't help with that one. Try rephrasing, or ask your mentor." : reply.text;
+  const { costMicros } = estimateCostMicros(reply.provider ?? '', reply.model || assistant.model, reply.tokensIn, reply.tokensOut);
   await prisma.$transaction([
     prisma.aiMessage.create({ data: { conversationId: convo.id, role: 'user', contentMd: clean } }),
     prisma.aiMessage.create({ data: { conversationId: convo.id, role: 'assistant', contentMd: answer, tokensIn: reply.tokensIn, tokensOut: reply.tokensOut, costMicros } }),

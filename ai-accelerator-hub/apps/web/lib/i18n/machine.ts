@@ -1,14 +1,27 @@
 /**
- * Machine translation for interface text and activity content, through the provider-agnostic LangChain chain
- * (lib/ai/providers/langchain.ts). Batches of strings go out as a JSON array and must come back as an array of
+ * Machine translation for interface text and activity content, through the in-app model gateway
+ * (`purpose: 'content'`, P0 T4). Batches of strings go out as a JSON array and must come back as an array of
  * the same length, with every {placeholder} and ⟦C0⟧ code token intact; anything else is rejected and stays English.
  */
 import { prisma } from '@/lib/prisma';
-import { langchainProvider } from '@/lib/ai/providers/langchain';
+import type { Principal } from '@aihub/ai-governance';
+import { getModel, invokeGatewayChat, type GetModelOptions } from '@/lib/agents/gateway';
 import { LOCALE_ENGLISH, LOCALES, type Locale } from './core';
 import { ROWS } from './messages';
 import { UI_KEYS } from './keys.generated';
 import { protectCode, restoreCode } from './lessonTranslate';
+
+export const I18N_SERVICE_PRINCIPAL: Principal = {
+  kind: 'service',
+  id: 'svc:i18n',
+  tenantId: 'platform',
+  role: 'service',
+  ageBand: 'unknown',
+};
+
+export function isI18nTranslationConfigured(opts?: GetModelOptions): boolean {
+  return !!getModel('fast', { principal: I18N_SERVICE_PRINCIPAL, purpose: 'content', hasPersonalData: false }, opts).model;
+}
 
 const tokens = (s: string) => [...s.matchAll(/\{\w+\}/g)].map(m => m[0]).sort().join('|');
 
@@ -22,11 +35,17 @@ const system = (lang: string) => [
   'Use short, simple, natural words, as a friendly teacher would. Do not add quotes, notes or explanations.',
 ].join('\n');
 
-/** Translate a batch of strings. Returns null for any string whose translation is unusable. */
-export async function translateStrings(locale: Locale, strings: string[]): Promise<{ out: (string | null)[]; model: string }> {
+/** Translate a batch of strings through the gateway with `purpose: 'content'`. Returns null for any unusable item. */
+export async function translateStrings(locale: Locale, strings: string[], opts?: GetModelOptions): Promise<{ out: (string | null)[]; model: string }> {
   if (locale === 'en' || !strings.length) return { out: strings, model: 'none' };
   const prot = strings.map(s => protectCode(s));
-  const r = await langchainProvider.chat('translation', system(LOCALE_ENGLISH[locale]), [{ role: 'user', content: JSON.stringify(prot.map(p => p.text)) }]);
+  const r = await invokeGatewayChat(
+    'fast',
+    { principal: I18N_SERVICE_PRINCIPAL, purpose: 'content', hasPersonalData: false },
+    system(LOCALE_ENGLISH[locale]),
+    [{ role: 'user', content: JSON.stringify(prot.map(p => p.text)) }],
+    opts,
+  );
   let arr: unknown;
   try { arr = JSON.parse(r.text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { arr = null; }
   if (!Array.isArray(arr) || arr.length !== strings.length) return { out: strings.map(() => null), model: r.model };
@@ -46,7 +65,7 @@ const REVIEWED = new Set(ROWS.map(r => r[0]));
  * Languages run in parallel with a few batches at a time each, inside a time budget so a deploy is never held up.
  */
 export async function fillUiTranslations(opts: { locales?: Locale[]; batch?: number; concurrency?: number; budgetMs?: number; sequential?: boolean; log?: (s: string) => void } = {}) {
-  if (!langchainProvider.configured()) { opts.log?.('i18n:fill — no AI provider configured; interface text stays English where not reviewed.'); return { added: 0, left: 0 }; }
+  if (!isI18nTranslationConfigured()) { opts.log?.('i18n:fill — no AI provider configured; interface text stays English where not reviewed.'); return { added: 0, left: 0 }; }
   const locales = opts.locales ?? LOCALES.filter((l): l is Exclude<Locale, 'en'> => l !== 'en');
   const size = opts.batch ?? 40, conc = opts.concurrency ?? 3;
   const deadline = Date.now() + (opts.budgetMs ?? Number(process.env.I18N_FILL_BUDGET_MS || 6 * 60_000));

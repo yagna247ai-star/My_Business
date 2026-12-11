@@ -1,7 +1,6 @@
 /**
  * Lesson pages in the learner's language: machine-translated once per page and language through the
- * provider-agnostic LangChain chain (lib/ai/providers/langchain.ts: Claude, Gemini, OpenAI, OpenRouter, any
- * OpenAI-compatible endpoint), then cached in the database.
+ * in-app model gateway (`purpose: 'content'`, P0 T4), then cached in the database.
  *
  * Code never reaches the model: fenced blocks and `inline code` (SQL, Excel formulas, commands, column names)
  * are swapped for ⟦C0⟧ placeholders and restored afterwards, so they cannot be mistranslated. If the model drops
@@ -9,8 +8,17 @@
  */
 import { createHash } from 'crypto';
 import { prisma } from '@/lib/prisma';
-import { langchainProvider } from '@/lib/ai/providers/langchain';
+import type { Principal } from '@aihub/ai-governance';
+import { getModel, invokeGatewayChat, type GetModelOptions } from '@/lib/agents/gateway';
 import { LOCALE_ENGLISH, type Locale } from './core';
+
+const I18N_CONTENT_PRINCIPAL: Principal = {
+  kind: 'service',
+  id: 'svc:i18n',
+  tenantId: 'platform',
+  role: 'service',
+  ageBand: 'unknown',
+};
 
 export const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
@@ -49,15 +57,24 @@ export async function cachedLesson(contentId: string, english: string, locale: L
 }
 
 /** Translate (or reuse) one lesson page. Throws TranslationUnavailable when no AI provider is set or the output is unusable. */
-export async function translateLesson(contentId: string, english: string, locale: Locale): Promise<string> {
+export async function translateLesson(contentId: string, english: string, locale: Locale, opts?: GetModelOptions): Promise<string> {
   if (locale === 'en') return english;
   const hit = await cachedLesson(contentId, english, locale);
   if (hit) return hit;
-  if (!langchainProvider.configured()) throw new TranslationUnavailable('No AI provider is configured for translation.');
+  if (!getModel('fast', { principal: I18N_CONTENT_PRINCIPAL, purpose: 'content', hasPersonalData: false }, opts).model) {
+    throw new TranslationUnavailable('No AI provider is configured for translation.');
+  }
   const { text, parts } = protectCode(english);
   let out: { text: string; model: string };
-  try { out = await langchainProvider.chat('translation', prompt(LOCALE_ENGLISH[locale]), [{ role: 'user', content: text }]); }
-  catch (e) { throw new TranslationUnavailable(`Translation failed: ${(e as Error).message.slice(0, 200)}`); }
+  try {
+    out = await invokeGatewayChat(
+      'fast',
+      { principal: I18N_CONTENT_PRINCIPAL, purpose: 'content', hasPersonalData: false },
+      prompt(LOCALE_ENGLISH[locale]),
+      [{ role: 'user', content: text }],
+      opts,
+    );
+  } catch (e) { throw new TranslationUnavailable(`Translation failed: ${(e as Error).message.slice(0, 200)}`); }
   const body = restoreCode(out.text.replace(/^```(?:markdown|md)?\n([\s\S]*)\n```$/, '$1').trim(), parts);
   if (!body) throw new TranslationUnavailable('The translation changed the code placeholders, so it was not used.');
   await prisma.contentTranslation.upsert({
