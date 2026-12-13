@@ -15,7 +15,7 @@ class RunLocal(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.src = self.tmp / "src"
-        shutil.copytree(ROOT, self.src, ignore=shutil.ignore_patterns(".git", "__pycache__", "node_modules"))
+        shutil.copytree(ROOT, self.src, ignore=shutil.ignore_patterns(".git", "__pycache__", "node_modules", "mobile", ".github"))
         git = ["git", "-C", str(self.src), "-c", "user.name=t", "-c", "user.email=t@t"]
         subprocess.run(["git", "init", "-q", "-b", "hospital-equipment-tracker", str(self.src)], check=True)
         subprocess.run(git + ["add", "-A"], check=True)
