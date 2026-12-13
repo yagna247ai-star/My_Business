@@ -1,0 +1,5 @@
+state,days,id,name,department,vendor,vendor_phone,next_due,cost
+OVERDUE,-15,ward-oxygen-01,Oxygen concentrator,Wards,FILL IN,FILL IN,2026-11-29,FILL IN
+OVERDUE,-7,icu-vent-01,Ventilator,ICU,FILL IN,FILL IN,2026-12-07,FILL IN
+DUE SOON,5,rad-xray-01,X-ray machine,Radiology,FILL IN,FILL IN,2026-12-19,FILL IN
+DUE SOON,14,cssd-autoclave-01,Autoclave,CSSD,FILL IN,FILL IN,2026-12-28,FILL IN
