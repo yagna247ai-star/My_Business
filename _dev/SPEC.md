@@ -28,3 +28,11 @@ What the app must do. Every line has an id; every id has a test in `tests/test_t
 ## Stage 03 - Monday list
 - **R16** Refuses to run unless the board's `check.md` says pass.
 - **R17** "Act this week" = OVERDUE plus anything due within 6 days of the run date; the rest goes under "Book now for next week".
+
+## Front end - `python -I _tools/web.py` (tests in `tests/test_web.py`)
+- **R18** Serves on `127.0.0.1` only (this phone, never the Wi-Fi), port 8080 or `--port N`.
+- **R19** Home page is the board: OVERDUE and DUE SOON cards, each with vendor, tap-to-call phone and cost, plus a PROBLEM line for any broken record.
+- **R20** Log page: pick a machine, date (default today), cost, note. Saves with the same rules as R8-R10; a refused entry shows the reason and changes no file.
+- **R21** Add page: creates `equipment/<id>.md` from the template. Refuses an id already used, an id with anything but a-z, 0-9 and `-`, or a missing last service date or interval.
+- **R22** Monday page builds the board and the Monday list and shows the list; if the board check fails it shows why (R16).
+- **R23** Every value read from a record is HTML-escaped before it is shown.

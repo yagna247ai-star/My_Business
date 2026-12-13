@@ -10,7 +10,7 @@ Tracks every machine's service date for one hospital, flags what is due, and giv
 | `stages/` | the three jobs, in order: log a service, build the board, make the Monday list |
 | `_shared/` | rules every run follows (due window, statuses, money in rupees) and the hospital's details |
 | `_templates/` | blank equipment record: a new machine is a copy of it |
-| `_tools/` | `tracker.py` does the work; `links.py` checks links; `index.py` rebuilds indexes |
+| `_tools/` | `tracker.py` does the work; `web.py` is the phone front end; `links.py` checks links; `index.py` rebuilds indexes |
 | `setup/` | one-time questions for a new hospital |
 | `_dev/` | the spec (`SPEC.md`) and the tests that prove it |
 
@@ -18,6 +18,7 @@ Tracks every machine's service date for one hospital, flags what is due, and giv
 
 | If | Go to | Then stop at |
 |---|---|---|
+| staff want to use it on the phone | run `python -I _tools/web.py`, open http://127.0.0.1:8080 | the Board tab |
 | a new hospital is starting | [questionnaire](setup/questionnaire.md) | answers written to `_shared/hospital.md` |
 | a new machine arrived | copy `_templates/equipment.md` to `equipment/<id>.md` | run `python -I _tools/index.py equipment` |
 | a machine was just serviced | [01_log_service](stages/01_log_service/CONTEXT.md) | the flags file |

@@ -116,26 +116,80 @@ def when(d):
     return f"{-d} days overdue" if d < 0 else ("due today" if d == 0 else f"due in {d} days")
 
 
+class Refused(Exception):
+    """A request broke a rule in SPEC.md; nothing was written."""
+
+
+ID_OK = re.compile(r"[a-z0-9-]+")
+
+
+def record_path(rid):
+    if not ID_OK.fullmatch(rid or ""):
+        raise Refused(f"id may use only a-z, 0-9 and - (got {rid!r})")
+    return EQUIP / f"{rid}.md"
+
+
+def one_line(v):
+    return " ".join(str(v).split())
+
+
+def log_service(rid, day, cost="", note=""):
+    """Stage 01 (SPEC R8-R11). Validates everything before writing anything. Returns the flags file."""
+    f = record_path(rid)
+    if not f.exists():
+        raise Refused(f"no record equipment/{rid}.md - add the machine first")
+    if not parse_date(day):
+        raise Refused(f"date must be YYYY-MM-DD, got {day}")
+    cost, note = one_line(cost), one_line(note)
+    text = f.read_text(encoding="utf-8")
+    if cost and not re.fullmatch(r"\d+(\.\d+)?", cost):
+        raise Refused(f"cost must be a number of rupees, got {cost}")
+    if parse_date(day) > date.today():
+        raise Refused(f"{day} is in the future - log a service only after it is done")
+    prev = parse_date(read_front(split(text)[0]).get("last_service", ""))
+    if prev and parse_date(day) < prev:
+        raise Refused(f"{day} is older than the last service on record ({prev}) - check the job sheet")
+    write_log(f, text, rid, day, cost, note)
+    return STAGES / "01_log_service/output" / f"flags-{day}.md"
+
+
+def add_machine(fields):
+    """Front end Add page (SPEC R21): a new record copied from the template."""
+    f = record_path(fields.get("id", ""))
+    if f.exists():
+        raise Refused(f"id {fields['id']} is already used - pick another")
+    if not parse_date(fields.get("last_service", "")):
+        raise Refused("last service date is missing or not YYYY-MM-DD")
+    if not re.fullmatch(r"[1-9]\d*", fields.get("interval_days", "")):
+        raise Refused("interval must be a whole number of days")
+    cost = one_line(fields.get("cost_inr", ""))
+    if cost and not re.fullmatch(r"\d+(\.\d+)?", cost):
+        raise Refused(f"cost must be a number of rupees, got {cost}")
+    text = (ROOT / "_templates/equipment.md").read_text(encoding="utf-8")
+    values = {k: one_line(fields.get(k, "")) or "FILL IN" for k in
+              ["id", "name", "department", "vendor", "vendor_phone", "last_service", "interval_days", "cost_inr"]}
+    values["description"] = f"{values['name']} in {values['department']}"
+    for k, v in values.items():
+        text = re.sub(rf"^{k}:.*$", lambda m, k=k, v=v: f"{k}: {v}", text, count=1, flags=re.M)
+    text = text.replace("{Machine name}", values["name"])
+    text = re.sub(r"\nCopy this file.*\n", "\n", text)
+    f.write_text(text, encoding="utf-8")
+    return f
+
+
 def cmd_log(args):
     if len(args) < 2:
         sys.exit("usage: log ID DATE [--cost RUPEES] [--note TEXT]")
-    rid, day = args[0], args[1]
-    if not parse_date(day):
-        sys.exit(f"DATE must be YYYY-MM-DD, got {day}")
-    f = EQUIP / f"{rid}.md"
-    if not f.exists():
-        sys.exit(f"no record equipment/{rid}.md - copy _templates/equipment.md first")
-    text = f.read_text(encoding="utf-8")
     cost = args[args.index("--cost") + 1] if "--cost" in args else ""
     note = args[args.index("--note") + 1] if "--note" in args else ""
-    # Validate everything before writing anything (SPEC R9, R10).
-    if cost and not re.fullmatch(r"\d+(\.\d+)?", cost):
-        sys.exit(f"--cost must be a number of rupees, got {cost}")
-    if parse_date(day) > date.today():
-        sys.exit(f"{day} is in the future - log a service only after it is done")
-    prev = parse_date(read_front(split(text)[0]).get("last_service", ""))
-    if prev and parse_date(day) < prev:
-        sys.exit(f"{day} is older than the last service on record ({prev}) - check the job sheet")
+    try:
+        out = log_service(args[0], args[1], cost, note)
+    except Refused as e:
+        sys.exit(str(e))
+    print(out.read_text(encoding="utf-8"))
+
+
+def write_log(f, text, rid, day, cost, note):
     text = re.sub(r"^last_service:.*$", f"last_service: {day}", text, count=1, flags=re.M)
     if cost:
         text = re.sub(r"^cost_inr:.*$", f"cost_inr: {cost}", text, count=1, flags=re.M)
@@ -150,11 +204,16 @@ def cmd_log(args):
               f"- vendor {r['vendor']} {r['vendor_phone']}" for r in rows] or ["- nothing due"]
     lines += [f"- PROBLEM: {p}" for p in problems]
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(out.read_text(encoding="utf-8"))
 
 
 def cmd_board(args):
-    today = today_arg(args)
+    rows, problems, verdict = build_board(today_arg(args))
+    print((STAGES / "02_board/output/board.md").read_text(encoding="utf-8"))
+    print("check:", verdict)
+
+
+def build_board(today):
+    """Stage 02 (SPEC R12-R15). Writes board.md/.html/.csv and check.md; returns rows, problems, verdict."""
     rows, problems = classify(load(), today)
     out = STAGES / "02_board/output"
     with open(out / "board.csv", "w", newline="", encoding="utf-8") as fh:
@@ -188,16 +247,24 @@ def cmd_board(args):
     bad = [r["id"] for r in rows if r["state"] == "OVERDUE" and not r["vendor"]]
     verdict = "pass" if not bad and not problems else f"fail: {'; '.join(problems + [f'{b} has no vendor' for b in bad])}"
     (out / "check.md").write_text(verdict + "\n", encoding="utf-8")
-    print((out / "board.md").read_text(encoding="utf-8"))
-    print("check:", verdict)
+    return rows, problems, verdict
 
 
 def cmd_monday(args):
-    today = today_arg(args)
+    try:
+        out = build_monday(today_arg(args))
+    except Refused as e:
+        sys.exit(str(e))
+    print(out.read_text(encoding="utf-8"))
+
+
+def build_monday(today):
+    """Stage 03 (SPEC R16-R17). Refuses unless the board passed. Returns the list file."""
     board = STAGES / "02_board/output"
     chk = board / "check.md"
     if not chk.exists() or not chk.read_text(encoding="utf-8").startswith("pass"):
-        sys.exit("stop: stages/02_board/output/check.md is missing or not pass - run the board first")
+        raise Refused("stop: stages/02_board/output/check.md is missing or not pass - "
+                      + (chk.read_text(encoding="utf-8").strip() if chk.exists() else "run the board first"))
     rows = list(csv.DictReader(open(board / "board.csv", encoding="utf-8")))
     week_end = today + timedelta(days=6)
     act = [r for r in rows if r["state"] == "OVERDUE" or date.fromisoformat(r["next_due"]) <= week_end]
@@ -211,7 +278,7 @@ def cmd_monday(args):
     md += [f"- [ ] {r['name']} ({r['department']}) - {when(int(r['days']))} - {r['vendor']}" for r in later] or ["- nothing"]
     out = STAGES / "03_monday_list/output" / f"monday-{today.isoformat()}.md"
     out.write_text("\n".join(md) + "\n", encoding="utf-8")
-    print(out.read_text(encoding="utf-8"))
+    return out
 
 
 if __name__ == "__main__":

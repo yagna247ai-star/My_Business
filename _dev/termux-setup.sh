@@ -76,3 +76,7 @@ fi
 
 echo
 echo "ALL 5 STEPS OK"
+echo
+echo "To open the app (real data, starts empty):"
+echo "  cd ~/hospital-equipment-tracker && python -I _tools/web.py"
+echo "Then open http://127.0.0.1:8080 in Chrome. Demo data instead: cd ~/tracker-demo && python -I _tools/web.py"
