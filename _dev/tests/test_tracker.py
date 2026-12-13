@@ -24,7 +24,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.ws = self.tmp / "ws"
-        shutil.copytree(ROOT, self.ws, ignore=shutil.ignore_patterns("_dev", "__pycache__", "*.zip"))
+        shutil.copytree(ROOT, self.ws, ignore=shutil.ignore_patterns("_dev", "__pycache__", "*.zip", "mobile", ".github"))
         for f in (self.ws / "equipment").glob("*.md"):
             f.unlink()
         for d in (self.ws / "stages").glob("*/output"):

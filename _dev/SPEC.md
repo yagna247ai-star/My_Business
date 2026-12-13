@@ -44,6 +44,10 @@ What the app must do. Every line has an id; every id has a test in `tests/test_t
 - **R30** `/labels` shows a printable QR label for every machine, in the `EQT1` shape; scanning a label opens that machine.
 - **R31** Scanned text over 2,000 characters is refused, and every scanned value is escaped (R23).
 
+## Phone app - Android and iOS (`mobile/`, tests in `mobile/test/`)
+- **R32** The phone app follows R1-R17 and R19-R31 with the same record shape, run by the same rules ported to JavaScript (`mobile/src/core.js`). Records live in the app's own storage on the phone. R18 does not apply: the app has no server. Every R-id it covers has a test named `R<n>` in `mobile/test/`.
+- **R33** GitHub builds the Android app on every push that touches `mobile/`, after the tests pass, and publishes the APK at the release `mobile-latest`. A second job checks the iOS project compiles.
+
 ## Run locally - `bash _tools/run-local.sh [demo|real]` (tests in `tests/test_run_local.py`)
 - **R24** One script: installs Python and git if missing (Termux), gets or updates the code, runs the tests, starts the app on a free port and opens the browser. `demo` runs on a fresh copy with the sample machines; `real` (default) uses the real records. `--check` starts the app, confirms the page loads, prints `CHECK OK` and stops.
 - **R25** No internet is not a stop: if the update fails and a copy already exists, it says so and runs the last copy.

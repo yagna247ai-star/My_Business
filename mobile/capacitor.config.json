@@ -1,0 +1,6 @@
+{
+  "appId": "in.yagna.equipmenttracker",
+  "appName": "Equipment Tracker",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

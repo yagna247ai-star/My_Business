@@ -13,6 +13,7 @@ Tracks every machine's service date for one hospital, flags what is due, and giv
 | `_tools/` | `tracker.py` does the work; `web.py` is the phone front end; `links.py` checks links; `index.py` rebuilds indexes |
 | `setup/` | one-time questions for a new hospital |
 | `_dev/` | the spec (`SPEC.md`) and the tests that prove it |
+| `mobile/` | the Android and iOS app (Capacitor); built on GitHub by `.github/workflows/mobile.yml` |
 
 ## Route by what just happened
 
@@ -24,6 +25,7 @@ Tracks every machine's service date for one hospital, flags what is due, and giv
 | a machine was just serviced | [01_log_service](stages/01_log_service/CONTEXT.md) | the flags file |
 | it is Monday, or someone asks "what is overdue?" | [02_board](stages/02_board/CONTEXT.md) | `check.md` says pass |
 | the board passed | [03_monday_list](stages/03_monday_list/CONTEXT.md) | admin head ticks the list |
+| changing the phone app | [mobile](mobile/CONTEXT.md) | tests pass and GitHub posts the APK |
 | changing how the app works | [_dev](_dev/CONTEXT.md): spec, then failing test, then code | all tests pass |
 | asked for status | read `stages/02_board/output/board.md` | report what it says |
 
