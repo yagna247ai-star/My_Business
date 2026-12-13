@@ -36,3 +36,8 @@ What the app must do. Every line has an id; every id has a test in `tests/test_t
 - **R21** Add page: creates `equipment/<id>.md` from the template. Refuses an id already used, an id with anything but a-z, 0-9 and `-`, or a missing last service date or interval.
 - **R22** Monday page builds the board and the Monday list and shows the list; if the board check fails it shows why (R16).
 - **R23** Every value read from a record is HTML-escaped before it is shown.
+
+## Run locally - `bash _tools/run-local.sh [demo|real]` (tests in `tests/test_run_local.py`)
+- **R24** One script: installs Python and git if missing (Termux), gets or updates the code, runs the tests, starts the app on a free port and opens the browser. `demo` runs on a fresh copy with the sample machines; `real` (default) uses the real records. `--check` starts the app, confirms the page loads, prints `CHECK OK` and stops.
+- **R25** No internet is not a stop: if the update fails and a copy already exists, it says so and runs the last copy.
+- **R26** Failing tests stop it before the app starts, with the reason.
