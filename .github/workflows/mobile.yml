@@ -25,8 +25,8 @@ jobs:
         with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - name: Python tests (R1-R31)
-        run: python -I -m unittest discover -s _dev/tests -p 'test_[tw]*.py' -v
+      - name: Python tests (R1-R31, all 40)
+        run: python -I -m unittest discover -s _dev/tests -v
       - name: JavaScript tests (R32)
         working-directory: mobile
         run: npm ci && npm test

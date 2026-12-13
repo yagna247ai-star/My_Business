@@ -74,7 +74,7 @@ fi
 
 # 3. Tests: the app's own tests (not this script's, which would start it again) (R26).
 if [ "$TESTS" = 1 ]; then
-  if (cd "$APP" && "$PY" -I -m unittest discover -s _dev/tests -p 'test_[tw]*.py') >>"$LOG" 2>&1; then
+  if (cd "$APP" && "$PY" -I -m unittest discover -s _dev/tests -p 'test_[!r]*.py') >>"$LOG" 2>&1; then
     step 3 "tests passed ($(grep -oE 'Ran [0-9]+ tests' "$LOG" | tail -1))"
   else
     stop "some tests failed, so the app was not started." "Send me the last 5 lines of $LOG."
