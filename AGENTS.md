@@ -20,7 +20,7 @@ Tracks every machine's service date for one hospital, flags what is due, and giv
 |---|---|---|
 | staff want to use it on the phone | run `bash _tools/run-local.sh` (add `demo` for sample data) | the Board tab in the browser |
 | a new hospital is starting | [questionnaire](setup/questionnaire.md) | answers written to `_shared/hospital.md` |
-| a new machine arrived | copy `_templates/equipment.md` to `equipment/<id>.md` | run `python -I _tools/index.py equipment` |
+| a new machine arrived | Scan or Add tab in the app (or copy `_templates/equipment.md` to `equipment/<id>.md`) | run `python -I _tools/index.py equipment` |
 | a machine was just serviced | [01_log_service](stages/01_log_service/CONTEXT.md) | the flags file |
 | it is Monday, or someone asks "what is overdue?" | [02_board](stages/02_board/CONTEXT.md) | `check.md` says pass |
 | the board passed | [03_monday_list](stages/03_monday_list/CONTEXT.md) | admin head ticks the list |

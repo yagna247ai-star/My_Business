@@ -37,6 +37,13 @@ What the app must do. Every line has an id; every id has a test in `tests/test_t
 - **R22** Monday page builds the board and the Monday list and shows the list; if the board check fails it shows why (R16).
 - **R23** Every value read from a record is HTML-escaped before it is shown.
 
+## Scan a QR code (tests in `tests/test_scan.py`)
+- **R27** `/scan` opens the back camera and reads QR codes (the browser's own reader, or the bundled `jsQR` when it has none), with a "Take a photo" fallback. Everything it needs is served from `_tools/static/`; nothing loads from the internet.
+- **R28** QR text is read in any of these shapes: `EQT1;key=value;...` (our labels), JSON, a link with `?key=value`, or `Key: value` lines from a vendor label. Keys: id, name, department, vendor, vendor_phone, last_service, interval_days, cost_inr; common other names (phone, dept, interval, cost, asset id, model...) map to them; unknown keys are ignored. Plain text becomes the id if it looks like one, otherwise the name.
+- **R29** A scanned id that already exists opens that machine's Log page. Anything else opens the Add form pre-filled; nothing is saved until the person taps Add, and R21's rules still apply. A code with no id gets one suggested from department and name (`icu-infusion-pump-01`), never one already used.
+- **R30** `/labels` shows a printable QR label for every machine, in the `EQT1` shape; scanning a label opens that machine.
+- **R31** Scanned text over 2,000 characters is refused, and every scanned value is escaped (R23).
+
 ## Run locally - `bash _tools/run-local.sh [demo|real]` (tests in `tests/test_run_local.py`)
 - **R24** One script: installs Python and git if missing (Termux), gets or updates the code, runs the tests, starts the app on a free port and opens the browser. `demo` runs on a fresh copy with the sample machines; `real` (default) uses the real records. `--check` starts the app, confirms the page loads, prints `CHECK OK` and stops.
 - **R25** No internet is not a stop: if the update fails and a copy already exists, it says so and runs the last copy.
